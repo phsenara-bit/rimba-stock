@@ -294,7 +294,9 @@ console.log("\n=== 11. Pilihan periode (bulan lain) ===");
 {
   const ctx = makeCtx(buildFakeData());
   const tm = (q) => vm.runInContext("_aiTargetMonth_", ctx)(q);
-  const nowM = new Date().getMonth() + 1, nowY = new Date().getFullYear();
+  // Mock Utilities.formatDate di atas membekukan waktu ke Nov 2026; assert harus
+  // memakai waktu yang sama, bukan jam asli (kalau tidak, tes gagal ganti bulan).
+  const nowM = 11, nowY = 2026;
 
   const okt = tm("stok oktober gimana?");
   ok("nama bulan dikenali", okt.month === 10 && okt.year === nowY && okt.explicit === true, JSON.stringify(okt));

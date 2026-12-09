@@ -17199,6 +17199,7 @@ if (typeof document !== "undefined") {
     division: "",
     pickerItems: [],
     approveRows: [],
+    sendPO: null,
     sendGroups: [],
     receiveGroups: []
   };
@@ -17655,6 +17656,7 @@ if (typeof document !== "undefined") {
   function openSend(poId) {
     var p = findPO(poId);
     if (!p) return;
+    S.sendPO = p;
     S.sendGroups = buildGroups(p);
     var names = supplierNames();
 
@@ -17681,10 +17683,9 @@ if (typeof document !== "undefined") {
               }).join("") +
             '</div>' +
             '<pre style="white-space:pre-wrap;font-family:inherit;font-size:.72rem;background:var(--surface-variant,#eef2f6);border-radius:8px;padding:8px;margin:0 0 8px 0;">' + esc(msg) + '</pre>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
-              (link
-                ? '<a href="' + link + '" target="_blank" rel="noopener" style="text-decoration:none;background:#16a34a;color:#fff;border-radius:8px;padding:7px 12px;font-size:.74rem;font-weight:700;">💬 Buka WA</a>'
-                : '<span style="font-size:.7rem;color:#b91c1c;">Isi no WA dulu</span>') +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+              '<a id="poWaLink_' + i + '" href="' + (link || "#") + '" target="_blank" rel="noopener" style="text-decoration:none;background:#16a34a;color:#fff;border-radius:8px;padding:7px 12px;font-size:.74rem;font-weight:700;' + (link ? '' : 'display:none;') + '">💬 Buka WA</a>' +
+              '<span id="poWaHint_' + i + '" style="font-size:.7rem;color:#b91c1c;' + (link ? 'display:none;' : '') + '">Isi no WA dulu</span>' +
               '<button type="button" class="btn btn-outline" style="font-size:.74rem;padding:7px 12px;" onclick="PO.markSent(' + i + ')">✓ Tandai Terkirim</button>' +
             '</div>' +
           '</div>';
@@ -17701,7 +17702,21 @@ if (typeof document !== "undefined") {
   }
 
   function setGroupWa(i, val) {
-    if (S.sendGroups[i]) S.sendGroups[i].wa = val;
+    var g = S.sendGroups[i];
+    if (!g) return;
+    g.wa = val;
+    var p = S.sendPO;
+    if (!p) return;
+    var link = document.getElementById("poWaLink_" + i);
+    var hint = document.getElementById("poWaHint_" + i);
+    var digits = waDigits(val);
+    if (link && digits) {
+      link.href = "https://wa.me/" + digits + "?text=" + encodeURIComponent(buildMessage(p, g));
+      link.style.display = "inline-block";
+    } else if (link) {
+      link.style.display = "none";
+    }
+    if (hint) hint.style.display = digits ? "none" : "inline";
   }
 
   function markSent(i) {
