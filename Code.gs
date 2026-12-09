@@ -3863,7 +3863,7 @@ function _poReadSuppliers_(ss) {
     vals.forEach(function (r) {
       const barang = String(r[0] || "").trim();
       const supplier = String(r[1] || "").trim();
-      const wa = String(r[2] || "").trim();
+      const wa = _poWaNorm_(r[2]);
       if (barang || supplier) rows.push({ item: barang, supplier: supplier, wa: wa });
     });
   }
@@ -3873,6 +3873,19 @@ function _poReadSuppliers_(ss) {
 function _poDateStr_(v) {
   if (v instanceof Date) return Utilities.formatDate(v, "Asia/Jakarta", "yyyy-MM-dd");
   return String(v || "").trim();
+}
+
+/**
+ * Nomor WA supplier: sel angka di Sheets membuang 0 depan ("0812…" → 812…),
+ * jadi simpan/balikkan selalu dalam bentuk 62… supaya link wa.me benar.
+ */
+function _poWaNorm_(v) {
+  let d = String(v == null ? "" : v).replace(/\D/g, "");
+  if (!d) return "";
+  if (d.indexOf("62") === 0) return d;
+  if (d.indexOf("0") === 0) return "62" + d.slice(1);
+  if (d.length >= 9) return "62" + d;
+  return d;
 }
 
 function _poNextId_(sh) {
@@ -4003,7 +4016,7 @@ function _poList_(ss, body, user) {
         unit: String(r[7] || ""),
         status: String(r[8] || "PENDING"),
         supplier: String(r[9] || ""),
-        wa: String(r[10] || ""),
+        wa: _poWaNorm_(r[10]),
         updatedAt: String(r[13] || "")
       });
     });
@@ -4088,17 +4101,18 @@ function _poUpsertSupplier_(ss, itemName, supplier, wa) {
   const sh = _poSupplierSheet_(ss);
   const last = sh.getLastRow();
   const key = String(itemName || "").trim().toLowerCase();
+  const waNorm = _poWaNorm_(wa);
   if (last >= 2) {
     const vals = sh.getRange(2, 1, last - 1, 3).getValues();
     for (let i = 0; i < vals.length; i++) {
       if (String(vals[i][0] || "").trim().toLowerCase() === key) {
         sh.getRange(i + 2, 2).setValue(supplier);
-        if (wa) sh.getRange(i + 2, 3).setValue(wa);
+        if (waNorm) sh.getRange(i + 2, 3).setValue(waNorm);
         return;
       }
     }
   }
-  sh.appendRow([toTitleCase(itemName), supplier, wa || ""]);
+  sh.appendRow([toTitleCase(itemName), supplier, waNorm || ""]);
 }
 
 function _poSent_(ss, body, user) {
@@ -4113,7 +4127,7 @@ function _poSent_(ss, body, user) {
 
   groups.forEach(function (g) {
     const supplier = String(g.supplier || "").trim();
-    const wa = String(g.wa || "").trim();
+    const wa = _poWaNorm_(g.wa);
     const rows = Array.isArray(g.rows) ? g.rows : [];
     if (!supplier) return;
     rows.forEach(function (rn) {
