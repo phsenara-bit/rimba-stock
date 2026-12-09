@@ -48,13 +48,22 @@ function sheet(name, rows, firstCol) {
   return s;
 }
 
-const nov = sheet("Nov 2026", 40, (i) => (i === 0 ? "Item" : ""));   // baris header + kosong
-const okt = sheet("Okt 2026", 40, () => "");
+// Tab bulanan mengikuti bulan berjalan (bukan bulan saat tes ditulis):
+// getOrCreateMonthlySheet memakai new Date(), jadi fixture harus punya tab
+// bulan ini — kalau tidak, tab baru dibuat dan jumlah call berubah.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const now = new Date();
+const curName = MONTHS[now.getMonth()] + " " + now.getFullYear();
+const prevIdx = (now.getMonth() + 11) % 12;
+const prevName = MONTHS[prevIdx] + " " + (prevIdx === 11 ? now.getFullYear() - 1 : now.getFullYear());
+
+const cur = sheet(curName, 40, (i) => (i === 0 ? "Item" : ""));   // baris header + kosong
+const prev = sheet(prevName, 40, () => "");
 const logSheet = sheet("MUTASI_APP", 3);
-const sheets = [nov, okt, logSheet, sheet("DATA_PENGGUNA", 8), sheet("REKAP_SPOIL", 5)];
+const sheets = [cur, prev, logSheet, sheet("DATA_PENGGUNA", 8), sheet("REKAP_SPOIL", 5)];
 const ss = {
   getSheets: () => sheets,
-  getActiveSheet: () => nov,
+  getActiveSheet: () => cur,
   getSheetByName: (n) => sheets.find((s) => s._n === n) || null,
   insertSheet: (n) => sheet(n, 1)
 };
@@ -87,8 +96,8 @@ console.log("respons:", res.message);
 eq("respons sukses", res.success, true);
 eq("dua tab disentuh", calls.length, 2);
 
-const target = calls.find((c) => c.target === "Nov 2026");
-const other = calls.find((c) => c.target === "Okt 2026");
+const target = calls.find((c) => c.target === curName);
+const other = calls.find((c) => c.target === prevName);
 eq("tab bulan aktif dapat stok awal 12", target && target.stock, 12);
 eq("tab bulan lain dapat stok awal 0", other && other.stock, 0);
 eq("nama dinormalisasi Title Case", target && target.name, "Saus Tiram Baru");
