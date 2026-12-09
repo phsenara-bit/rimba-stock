@@ -3977,7 +3977,7 @@ function _poCreate_(ss, body, user) {
   }
 
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, PO_HEADERS.length).setValues(rows);
-  return { success: true, poId: poId, message: "PO " + poId + " dibuat (" + rows.length + " barang)." };
+  return { success: true, poId: poId, message: poId + " dibuat (" + rows.length + " barang)." };
 }
 
 function _poList_(ss, body, user) {
@@ -4066,7 +4066,7 @@ function _poApprove_(ss, body, user) {
   }
 
   if (!updated) return { success: false, message: "Tidak ada baris PENDING di PO ini." };
-  return { success: true, message: "PO " + poId + " disetujui (" + updated + " baris)." };
+  return { success: true, message: poId + " disetujui (" + updated + " baris)." };
 }
 
 function _poCancel_(ss, body, user) {
@@ -4093,7 +4093,7 @@ function _poCancel_(ss, body, user) {
   }
 
   if (!updated) return { success: false, message: "PO ini tidak bisa dibatalkan (status sudah lanjut)." };
-  return { success: true, message: "PO " + poId + " dibatalkan." };
+  return { success: true, message: poId + " dibatalkan." };
 }
 
 function _poUpsertSupplier_(ss, itemName, supplier, wa) {
@@ -4145,7 +4145,7 @@ function _poSent_(ss, body, user) {
   });
 
   if (!updated) return { success: false, message: "Tidak ada baris APPROVED yang dikirim." };
-  return { success: true, message: "PO " + poId + " ditandai terkirim (" + updated + " baris)." };
+  return { success: true, message: poId + " ditandai terkirim (" + updated + " baris)." };
 }
 
 function _poReceive_(ss, body, user) {
@@ -4203,7 +4203,7 @@ function _poReceive_(ss, body, user) {
   });
 
   if (!updated) return { success: false, message: "Tidak ada baris SENT yang bisa diterima." };
-  return { success: true, message: "Barang PO " + poId + " diterima, stok masuk (" + updated + " baris)." };
+  return { success: true, message: "Barang " + poId + " diterima, stok masuk (" + updated + " baris)." };
 }
 
 function _poSaveTemplate_(ss, body) {
