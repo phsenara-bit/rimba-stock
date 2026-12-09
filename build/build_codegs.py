@@ -232,6 +232,7 @@ body = body.replace(old_users, new_users)
 
 gate = (HERE / "gate-v4.gs").read_text(encoding="utf-8").rstrip()
 ai = (HERE / "ai-section.gs").read_text(encoding="utf-8").rstrip()
+po = (HERE / "po-section.gs").read_text(encoding="utf-8").rstrip()
 
 header = """/**
  * ════════════════════════════════════════════════════════════════════════════
@@ -256,7 +257,7 @@ header = """/**
 
 """
 
-out = header + gate + "\n\n\n" + body.rstrip() + "\n\n\n" + ai + "\n"
+out = header + gate + "\n\n\n" + body.rstrip() + "\n\n\n" + ai + "\n\n\n" + po + "\n"
 OUT.write_text(out, encoding="utf-8")
 print(f"OK  {OUT}  ({len(out)} chars, {out.count(chr(10)) + 1} baris)")
 print(f"    sumber: {SRC.name}")

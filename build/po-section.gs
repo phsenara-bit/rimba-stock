@@ -1,0 +1,458 @@
+/* ════════════════════════════════════════════════════════════════════════
+   PURCHASE ORDER (PO) — permintaan barang divisi → admin → supplier
+   Tab baru:
+     PO_APP      : satu baris per item PO (status per baris)
+     SUPPLIER    : BARANG | SUPPLIER | NO WA  (diisi bertahap oleh admin)
+     PO_SETTING  : KEY | VALUE  (template pesan WA, bisa diubah dari sheet)
+   Alur: PENDING → APPROVED → SENT (per supplier) → RECEIVED (stok masuk)
+   ════════════════════════════════════════════════════════════════════════ */
+
+const SHEET_PO_NAME = "PO_APP";
+const SHEET_SUPPLIER_NAME = "SUPPLIER";
+const SHEET_PO_SETTINGS_NAME = "PO_SETTING";
+
+const PO_HEADERS = [
+  "PO_ID", "TANGGAL", "DIVISI", "PEMOHON", "BARANG", "QTY MINTA",
+  "QTY DISETUJUI", "SATUAN", "STATUS", "SUPPLIER", "NO WA",
+  "TANGGAL KIRIM", "CATATAN", "WAKTU UPDATE"
+];
+
+const PO_DEFAULT_TEMPLATE =
+  "{items}\n\nDikirim: {tanggal_kirim}\n\nMohon diproses ya, terima kasih.";
+
+function _poSheet_(ss) {
+  let sh = ss.getSheetByName(SHEET_PO_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_PO_NAME);
+    sh.appendRow(PO_HEADERS);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, PO_HEADERS.length)
+      .setFontWeight("bold").setBackground("#0d47a1").setFontColor("#ffffff");
+  }
+  return sh;
+}
+
+function _poSupplierSheet_(ss) {
+  let sh = ss.getSheetByName(SHEET_SUPPLIER_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_SUPPLIER_NAME);
+    sh.appendRow(["BARANG", "SUPPLIER", "NO WA"]);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, 3)
+      .setFontWeight("bold").setBackground("#0d47a1").setFontColor("#ffffff");
+  }
+  return sh;
+}
+
+function _poSettingsSheet_(ss) {
+  let sh = ss.getSheetByName(SHEET_PO_SETTINGS_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_PO_SETTINGS_NAME);
+    sh.appendRow(["KEY", "VALUE"]);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, 2)
+      .setFontWeight("bold").setBackground("#0d47a1").setFontColor("#ffffff");
+    sh.appendRow(["template", PO_DEFAULT_TEMPLATE]);
+    sh.getRange(2, 2).setWrap(true);
+  }
+  return sh;
+}
+
+function _poReadSettings_(ss) {
+  const sh = _poSettingsSheet_(ss);
+  const out = { template: PO_DEFAULT_TEMPLATE };
+  const last = sh.getLastRow();
+  if (last >= 2) {
+    const vals = sh.getRange(2, 1, last - 1, 2).getValues();
+    vals.forEach(function (r) {
+      const k = String(r[0] || "").trim().toLowerCase();
+      if (k === "template" && String(r[1] || "").trim()) out.template = String(r[1]);
+    });
+  }
+  return out;
+}
+
+function _poReadSuppliers_(ss) {
+  const sh = _poSupplierSheet_(ss);
+  const rows = [];
+  const last = sh.getLastRow();
+  if (last >= 2) {
+    const vals = sh.getRange(2, 1, last - 1, 3).getValues();
+    vals.forEach(function (r) {
+      const barang = String(r[0] || "").trim();
+      const supplier = String(r[1] || "").trim();
+      const wa = String(r[2] || "").trim();
+      if (barang || supplier) rows.push({ item: barang, supplier: supplier, wa: wa });
+    });
+  }
+  return rows;
+}
+
+function _poDateStr_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, "Asia/Jakarta", "yyyy-MM-dd");
+  return String(v || "").trim();
+}
+
+function _poNextId_(sh) {
+  const ymd = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyyMMdd");
+  const prefix = "PO-" + ymd + "-";
+  let max = 0;
+  const last = sh.getLastRow();
+  if (last >= 2) {
+    const ids = sh.getRange(2, 1, last - 1, 1).getValues();
+    ids.forEach(function (r) {
+      const s = String(r[0] || "");
+      if (s.indexOf(prefix) === 0) {
+        const n = parseInt(s.slice(prefix.length), 10);
+        if (!isNaN(n) && n > max) max = n;
+      }
+    });
+  }
+  return prefix + ("0" + (max + 1)).slice(-2);
+}
+
+function _poAggStatus_(lines) {
+  const st = lines.map(function (l) { return l.status; });
+  if (!st.length) return "PENDING";
+  function allIn(set) { return st.every(function (s) { return set.indexOf(s) !== -1; }); }
+  if (allIn(["CANCELLED"])) return "CANCELLED";
+  if (allIn(["RECEIVED", "CANCELLED"])) return "RECEIVED";
+  if (allIn(["SENT", "RECEIVED", "CANCELLED"])) return "SENT";
+  if (allIn(["APPROVED", "SENT", "RECEIVED", "CANCELLED"])) return "APPROVED";
+  return "PENDING";
+}
+
+function _poItemPrice_(ss, itemName) {
+  try {
+    const now = new Date();
+    const sh = getOrCreateMonthlySheet(ss, now.getFullYear(), now.getMonth() + 1);
+    if (!sh) return 0;
+    const last = sh.getLastRow();
+    if (last < 4) return 0;
+    const vals = sh.getRange(4, 1, last - 3, 4).getValues();
+    const key = String(itemName || "").trim().toLowerCase();
+    for (let i = 0; i < vals.length; i++) {
+      if (String(vals[i][0] || "").trim().toLowerCase() === key) return Number(vals[i][3]) || 0;
+    }
+  } catch (e) {}
+  return 0;
+}
+
+function _poLogSheet_(ss) {
+  let logSheet = ss.getSheetByName(SHEET_LOG_NAME);
+  if (!logSheet) {
+    logSheet = ss.insertSheet(SHEET_LOG_NAME);
+    logSheet.appendRow([
+      "ID Transaksi", "Waktu Input", "Divisi", "Nama Staf", "ID Barang",
+      "Nama Barang", "Satuan", "Tipe (IN/OUT)", "Qty", "Catatan",
+      "Harga Satuan", "Total Nilai (Rp)"
+    ]);
+    logSheet.getRange(1, 1, 1, 12).setFontWeight("bold").setBackground("#2e7d32").setFontColor("#ffffff");
+    logSheet.setFrozenRows(1);
+  }
+  return logSheet;
+}
+
+function _poCreate_(ss, body, user) {
+  const sh = _poSheet_(ss);
+  const items = Array.isArray(body.items) ? body.items : [];
+  if (!items.length) return { success: false, message: "Keranjang PO kosong." };
+
+  const allowed = (user.divisions || []).map(function (d) { return String(d).toUpperCase(); });
+  const isPriv = _g2IsPrivileged(user.role);
+  const now = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss");
+  const tanggal = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd");
+  const poId = _poNextId_(sh);
+  const reqDate = String(body.requestedDate || "").trim().slice(0, 10);
+  const notes = String(body.notes || "").slice(0, 300);
+  const rows = [];
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i] || {};
+    const name = toTitleCase(String(it.name || "").trim());
+    const qty = parseFloat(String(it.qty || "0").replace(",", "."));
+    const unit = String(it.unit || "-");
+    const div = String(it.division || body.division || "-").toUpperCase();
+    if (!name || !(qty > 0)) return { success: false, message: "Barang/qty tidak valid: " + name };
+    if (!isPriv && allowed.length && allowed.indexOf(div) === -1) {
+      return { success: false, message: "Divisi " + div + " bukan wewenang akun ini." };
+    }
+    rows.push([poId, tanggal, div, user.name || user.username, name, qty, qty, unit,
+      "PENDING", "", "", reqDate, notes, now]);
+  }
+
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, PO_HEADERS.length).setValues(rows);
+  return { success: true, poId: poId, message: "PO " + poId + " dibuat (" + rows.length + " barang)." };
+}
+
+function _poList_(ss, body, user) {
+  const sh = _poSheet_(ss);
+  const last = sh.getLastRow();
+  const pos = [];
+  const byId = {};
+  if (last >= 2) {
+    const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
+    const allowed = (user.divisions || []).map(function (d) { return String(d).toUpperCase(); });
+    const isPriv = _g2IsPrivileged(user.role);
+
+    vals.forEach(function (r, i) {
+      if (!r[0]) return;
+      const div = String(r[2] || "").toUpperCase();
+      if (!isPriv && allowed.length && allowed.indexOf(div) === -1) return;
+      const id = String(r[0]);
+      if (!byId[id]) {
+        byId[id] = {
+          poId: id,
+          date: _poDateStr_(r[1]),
+          division: div,
+          requester: String(r[3] || ""),
+          requestedDate: _poDateStr_(r[11]),
+          notes: String(r[12] || ""),
+          status: "PENDING",
+          lines: []
+        };
+        pos.push(byId[id]);
+      }
+      byId[id].lines.push({
+        row: i + 2,
+        item: String(r[4] || ""),
+        qty: Number(r[5]) || 0,
+        qtyApproved: Number(r[6]) || 0,
+        unit: String(r[7] || ""),
+        status: String(r[8] || "PENDING"),
+        supplier: String(r[9] || ""),
+        wa: String(r[10] || ""),
+        updatedAt: String(r[13] || "")
+      });
+    });
+  }
+
+  pos.forEach(function (p) { p.status = _poAggStatus_(p.lines); });
+  pos.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return a.poId < b.poId ? 1 : -1;
+  });
+
+  return {
+    success: true,
+    pos: pos,
+    suppliers: _poReadSuppliers_(ss),
+    settings: _poReadSettings_(ss)
+  };
+}
+
+function _poApprove_(ss, body, user) {
+  const sh = _poSheet_(ss);
+  const poId = String(body.poId || "");
+  const lines = Array.isArray(body.lines) ? body.lines : [];
+  const reqDate = String(body.requestedDate || "").trim().slice(0, 10);
+  const last = sh.getLastRow();
+  if (last < 2) return { success: false, message: "PO tidak ditemukan." };
+  const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
+  const now = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss");
+  let updated = 0;
+
+  for (let i = 0; i < vals.length; i++) {
+    if (String(vals[i][0]) !== poId) continue;
+    if (String(vals[i][8]) !== "PENDING") continue;
+    const row = i + 2;
+    let qty = Number(vals[i][6]) || Number(vals[i][5]) || 0;
+    for (let j = 0; j < lines.length; j++) {
+      if (Number(lines[j].row) === row && lines[j].qtyApproved !== undefined) {
+        qty = parseFloat(String(lines[j].qtyApproved).replace(",", "."));
+      }
+    }
+    if (!(qty > 0)) return { success: false, message: "Qty disetujui harus lebih dari 0." };
+    sh.getRange(row, 7).setValue(qty);
+    sh.getRange(row, 9).setValue("APPROVED");
+    if (reqDate) sh.getRange(row, 12).setValue(reqDate);
+    sh.getRange(row, 14).setValue(now);
+    updated++;
+  }
+
+  if (!updated) return { success: false, message: "Tidak ada baris PENDING di PO ini." };
+  return { success: true, message: "PO " + poId + " disetujui (" + updated + " baris)." };
+}
+
+function _poCancel_(ss, body, user) {
+  const sh = _poSheet_(ss);
+  const poId = String(body.poId || "");
+  const last = sh.getLastRow();
+  if (last < 2) return { success: false, message: "PO tidak ditemukan." };
+  const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
+  const now = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss");
+  const isPriv = _g2IsPrivileged(user.role);
+  const allowed = (user.divisions || []).map(function (d) { return String(d).toUpperCase(); });
+  const cancellable = isPriv ? ["PENDING", "APPROVED"] : ["PENDING"];
+  let updated = 0;
+
+  for (let i = 0; i < vals.length; i++) {
+    if (String(vals[i][0]) !== poId) continue;
+    const st = String(vals[i][8] || "");
+    if (cancellable.indexOf(st) === -1) continue;
+    const div = String(vals[i][2] || "").toUpperCase();
+    if (!isPriv && allowed.length && allowed.indexOf(div) === -1) continue;
+    sh.getRange(i + 2, 9).setValue("CANCELLED");
+    sh.getRange(i + 2, 14).setValue(now);
+    updated++;
+  }
+
+  if (!updated) return { success: false, message: "PO ini tidak bisa dibatalkan (status sudah lanjut)." };
+  return { success: true, message: "PO " + poId + " dibatalkan." };
+}
+
+function _poUpsertSupplier_(ss, itemName, supplier, wa) {
+  if (!supplier) return;
+  const sh = _poSupplierSheet_(ss);
+  const last = sh.getLastRow();
+  const key = String(itemName || "").trim().toLowerCase();
+  if (last >= 2) {
+    const vals = sh.getRange(2, 1, last - 1, 3).getValues();
+    for (let i = 0; i < vals.length; i++) {
+      if (String(vals[i][0] || "").trim().toLowerCase() === key) {
+        sh.getRange(i + 2, 2).setValue(supplier);
+        if (wa) sh.getRange(i + 2, 3).setValue(wa);
+        return;
+      }
+    }
+  }
+  sh.appendRow([toTitleCase(itemName), supplier, wa || ""]);
+}
+
+function _poSent_(ss, body, user) {
+  const sh = _poSheet_(ss);
+  const poId = String(body.poId || "");
+  const groups = Array.isArray(body.groups) ? body.groups : [];
+  const last = sh.getLastRow();
+  if (last < 2) return { success: false, message: "PO tidak ditemukan." };
+  const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
+  const now = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss");
+  let updated = 0;
+
+  groups.forEach(function (g) {
+    const supplier = String(g.supplier || "").trim();
+    const wa = String(g.wa || "").trim();
+    const rows = Array.isArray(g.rows) ? g.rows : [];
+    if (!supplier) return;
+    rows.forEach(function (rn) {
+      const idx = Number(rn) - 2;
+      if (idx < 0 || idx >= vals.length) return;
+      if (String(vals[idx][0]) !== poId) return;
+      if (String(vals[idx][8]) !== "APPROVED") return;
+      sh.getRange(Number(rn), 10).setValue(supplier);
+      sh.getRange(Number(rn), 11).setValue(wa);
+      sh.getRange(Number(rn), 9).setValue("SENT");
+      sh.getRange(Number(rn), 14).setValue(now);
+      _poUpsertSupplier_(ss, String(vals[idx][4] || ""), supplier, wa);
+      updated++;
+    });
+  });
+
+  if (!updated) return { success: false, message: "Tidak ada baris APPROVED yang dikirim." };
+  return { success: true, message: "PO " + poId + " ditandai terkirim (" + updated + " baris)." };
+}
+
+function _poReceive_(ss, body, user) {
+  const sh = _poSheet_(ss);
+  const poId = String(body.poId || "");
+  const rows = Array.isArray(body.rows) ? body.rows : [];
+  const last = sh.getLastRow();
+  if (last < 2) return { success: false, message: "PO tidak ditemukan." };
+  const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
+  const now = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss");
+  const today = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd");
+  const logSheet = _poLogSheet_(ss);
+  let updated = 0;
+
+  rows.forEach(function (rn) {
+    const idx = Number(rn) - 2;
+    if (idx < 0 || idx >= vals.length) return;
+    const r = vals[idx];
+    if (String(r[0]) !== poId) return;
+    if (String(r[8]) !== "SENT") return;
+
+    const item = String(r[4] || "");
+    const qty = Number(r[6]) || Number(r[5]) || 0;
+    const unit = String(r[7] || "-");
+    const division = String(r[2] || "-");
+    const price = _poItemPrice_(ss, item);
+
+    sh.getRange(Number(rn), 9).setValue("RECEIVED");
+    sh.getRange(Number(rn), 14).setValue(now);
+
+    logSheet.appendRow([
+      "PO-" + poId + "-" + rn,
+      now,
+      division,
+      user.name || user.username,
+      "-",
+      item,
+      unit,
+      "IN",
+      qty,
+      "Penerimaan PO " + poId,
+      price,
+      Math.round(qty * price)
+    ]);
+
+    updateMonthlyMatrixCell(ss, {
+      date: today,
+      itemName: item,
+      type: "IN",
+      qty: qty,
+      isEdit: false,
+      oldQty: 0
+    });
+    updated++;
+  });
+
+  if (!updated) return { success: false, message: "Tidak ada baris SENT yang bisa diterima." };
+  return { success: true, message: "Barang PO " + poId + " diterima, stok masuk (" + updated + " baris)." };
+}
+
+function _poSaveTemplate_(ss, body) {
+  const tpl = String(body.template || "");
+  if (!tpl.trim()) return { success: false, message: "Template tidak boleh kosong." };
+  const sh = _poSettingsSheet_(ss);
+  const last = sh.getLastRow();
+  let found = false;
+  if (last >= 2) {
+    const keys = sh.getRange(2, 1, last - 1, 1).getValues();
+    for (let i = 0; i < keys.length; i++) {
+      if (String(keys[i][0] || "").trim().toLowerCase() === "template") {
+        sh.getRange(i + 2, 2).setValue(tpl);
+        found = true;
+        break;
+      }
+    }
+  }
+  if (!found) sh.appendRow(["template", tpl]);
+  return { success: true, message: "Template pesan disimpan." };
+}
+
+function handlePOAction_(action, body, user) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const lock = LockService.getScriptLock();
+  try {
+    if (!lock.tryLock(10000)) {
+      return { success: false, message: "Server sibuk, coba sebentar lagi." };
+    }
+    if (action === "createpo") return _poCreate_(ss, body, user);
+    if (action === "listpo") return _poList_(ss, body, user);
+
+    if (!_g2IsPrivileged(user.role)) {
+      return { success: false, message: "Aksi ini hanya untuk Admin / Super Admin." };
+    }
+    if (action === "poapprove") return _poApprove_(ss, body, user);
+    if (action === "pocancel") return _poCancel_(ss, body, user);
+    if (action === "posent") return _poSent_(ss, body, user);
+    if (action === "poreceive") return _poReceive_(ss, body, user);
+    if (action === "posavetemplate") return _poSaveTemplate_(ss, body);
+
+    return { success: false, message: "Aksi PO tidak dikenal." };
+  } catch (err) {
+    return { success: false, message: String(err && err.message ? err.message : err).slice(0, 300) };
+  } finally {
+    lock.releaseLock();
+  }
+}

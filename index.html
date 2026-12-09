@@ -1660,6 +1660,11 @@ netlify-drawer {
         <div id="reportContent"></div>
       </div>
 
+      <!-- ── PO Page (Purchase Order) ── -->
+      <div id="page-po" class="page">
+        <div id="poContent"></div>
+      </div>
+
     </div>
 
     <!-- Bottom Navigation -->
@@ -1679,6 +1684,10 @@ netlify-drawer {
       <button class="nav-item" data-page="history" onclick="App.navigateTo('history')">
         <span class="nav-icon">🕒</span>
         <span>Riwayat</span>
+      </button>
+      <button class="nav-item" data-page="po" id="navItemPo" onclick="App.navigateTo('po')">
+        <span class="nav-icon">📋</span>
+        <span>PO</span>
       </button>
       <button class="nav-item" data-page="alerts" onclick="App.navigateTo('alerts')" style="position:relative;">
         <span class="nav-icon">⚠️</span>
@@ -12829,6 +12838,7 @@ const App = (() => {
       alerts: "Peringatan Stok",
       settings: AuthService.isSuperAdmin() ? "Kelola Karyawan" : "Pengaturan & Barang",
       report: "Laporan Rekapitulasi",
+      po: "Purchase Order",
     };
     document.getElementById("topBarTitle").textContent = titles[page] || "Rimba Alam";
 
@@ -12841,6 +12851,7 @@ const App = (() => {
       case "alerts":    renderAlerts();     break;
       case "settings":  renderSettings();   break;
       case "report":    renderReport();     break;
+      case "po":        if (window.PO) window.PO.renderPage(); break;
     }
   }
 
@@ -16631,7 +16642,7 @@ if (typeof document !== "undefined") {
 <script>
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("./sw.js?v=5.8")
+      navigator.serviceWorker.register("./sw.js?v=6.2")
         .then((reg) => console.log("[PWA] Service Worker aktif:", reg.scope))
         .catch((err) => console.warn("[PWA] Registrasi SW gagal:", err));
     });
@@ -17165,6 +17176,687 @@ if (typeof document !== "undefined") {
   } else {
     boot();
   }
+})();
+</script>
+<script>
+/* ═══════════════════════════════════════════════════════════════════════
+   PURCHASE ORDER (PO) — modul mandiri.
+   Staff divisi membuat PO (keranjang barang) → admin menyetujui → pesan
+   WA per supplier (wa.me, teks sudah terisi) → admin menandai barang
+   datang → stok masuk otomatis lewat alur IN yang sudah ada.
+   Template pesan bisa diubah admin dari tab PO_SETTING / tombol template.
+   ═══════════════════════════════════════════════════════════════════════ */
+(function () {
+  "use strict";
+
+  var S = {
+    loaded: false,
+    pos: [],
+    suppliers: [],
+    settings: {},
+    filter: "PENDING",
+    cart: [],
+    division: "",
+    pickerItems: [],
+    approveRows: [],
+    sendGroups: [],
+    receiveGroups: []
+  };
+
+  var STATUS_LABEL = {
+    PENDING: "Menunggu",
+    APPROVED: "Disetujui",
+    SENT: "Dikirim",
+    RECEIVED: "Diterima",
+    CANCELLED: "Dibatalkan"
+  };
+
+  var STATUS_COLOR = {
+    PENDING: "#f59e0b",
+    APPROVED: "#2563eb",
+    SENT: "#7c3aed",
+    RECEIVED: "#16a34a",
+    CANCELLED: "#94a3b8"
+  };
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function fmtQty(n) {
+    var v = Number(n) || 0;
+    return (Math.round(v * 1000) / 1000).toString().replace(".", ",");
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return "-";
+    var p = String(iso).split("-");
+    if (p.length !== 3) return String(iso);
+    var bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    return parseInt(p[2], 10) + " " + (bulan[parseInt(p[1], 10) - 1] || p[1]) + " " + p[0];
+  }
+
+  function todayIso() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  function api(action, payload) {
+    var url = (window.DataService && DataService.getGasUrl) ? DataService.getGasUrl() : "";
+    if (!url) return Promise.resolve({ success: false, message: "URL server belum diatur." });
+    var body = Object.assign({ action: action }, payload || {});
+    try {
+      var raw = sessionStorage.getItem("rimba_alam_session");
+      if (raw) {
+        var s = JSON.parse(raw);
+        if (s && s.token && !body.authToken) body.authToken = s.token;
+      }
+    } catch (e) {}
+    return fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); })
+      .catch(function () { return { success: false, message: "Gagal menghubungi server." }; });
+  }
+
+  function toast(msg, type) {
+    if (window.App && App.showToast) App.showToast(msg, type || "info");
+  }
+
+  function user() {
+    return window.AuthService ? AuthService.getCurrentUser() : null;
+  }
+
+  function isAdmin() {
+    return window.AuthService ? AuthService.isAdmin() : false;
+  }
+
+  function findPO(poId) {
+    for (var i = 0; i < S.pos.length; i++) {
+      if (S.pos[i].poId === poId) return S.pos[i];
+    }
+    return null;
+  }
+
+  function supplierFor(item) {
+    var key = String(item || "").trim().toLowerCase();
+    for (var i = 0; i < S.suppliers.length; i++) {
+      if (String(S.suppliers[i].item || "").trim().toLowerCase() === key) return S.suppliers[i];
+    }
+    return null;
+  }
+
+  function supplierNames() {
+    var seen = {}, out = [];
+    S.suppliers.forEach(function (s) {
+      var n = String(s.supplier || "").trim();
+      if (n && !seen[n.toLowerCase()]) { seen[n.toLowerCase()] = 1; out.push(n); }
+    });
+    return out.sort();
+  }
+
+  function load() {
+    return api("listpo").then(function (res) {
+      if (res && res.success) {
+        S.pos = res.pos || [];
+        S.suppliers = res.suppliers || [];
+        S.settings = res.settings || {};
+        S.loaded = true;
+      }
+      return res;
+    });
+  }
+
+  /* ── dialog helpers ─────────────────────────────────────────────── */
+
+  function dialog(html) {
+    var d = document.getElementById("poDialog");
+    if (!d) {
+      d = document.createElement("div");
+      d.id = "poDialog";
+      d.className = "dialog-overlay";
+      d.setAttribute("role", "dialog");
+      d.setAttribute("aria-modal", "true");
+      document.body.appendChild(d);
+    }
+    d.innerHTML = '<div class="dialog-sheet" style="max-height:88vh;overflow-y:auto;">' + html + '</div>';
+    d.classList.add("show");
+  }
+
+  function closeDialog() {
+    var d = document.getElementById("poDialog");
+    if (d) { d.classList.remove("show"); d.innerHTML = ""; }
+  }
+
+  /* ── page ───────────────────────────────────────────────────────── */
+
+  function renderPage() {
+    var el = document.getElementById("poContent");
+    if (!el) return;
+    if (!user()) return;
+
+    el.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px;">' +
+        '<div>' +
+          '<div style="font-weight:800;font-size:1.05rem;">📋 Purchase Order</div>' +
+          '<div style="font-size:.75rem;color:var(--on-surface-variant);">Permintaan barang ke supplier</div>' +
+        '</div>' +
+        (isAdmin() ? '' : '<button type="button" class="btn btn-primary" style="font-size:.78rem;padding:8px 14px;" onclick="PO.openCreate()">+ Buat PO</button>') +
+      '</div>' +
+      (isAdmin() ? adminFilterBar() : '') +
+      '<div id="poList"><div style="text-align:center;padding:24px;color:var(--on-surface-variant);font-size:.82rem;">Memuat PO…</div></div>' +
+      (isAdmin() ? '<div style="margin-top:16px;text-align:center;"><button type="button" class="btn btn-outline" style="font-size:.74rem;" onclick="PO.openTemplate()">✏️ Template Pesan WA</button></div>' : '');
+
+    load().then(function (res) {
+      var box = document.getElementById("poList");
+      if (!box) return;
+      if (!res || !res.success) {
+        box.innerHTML = '<div style="text-align:center;padding:24px;color:#b91c1c;font-size:.82rem;">' + esc((res && res.message) || "Gagal memuat PO.") + '</div>';
+        return;
+      }
+      renderList();
+    });
+  }
+
+  function adminFilterBar() {
+    var tabs = [["PENDING", "Menunggu"], ["APPROVED", "Disetujui"], ["SENT", "Dikirim"], ["RECEIVED", "Diterima"], ["ALL", "Semua"]];
+    return '<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;margin-bottom:4px;">' +
+      tabs.map(function (t) {
+        var active = S.filter === t[0];
+        return '<button type="button" onclick="PO.setFilter(\'' + t[0] + '\')" style="white-space:nowrap;border:1px solid ' +
+          (active ? 'var(--primary)' : 'var(--outline-variant)') + ';background:' +
+          (active ? 'var(--primary)' : 'transparent') + ';color:' +
+          (active ? '#fff' : 'var(--on-surface-variant)') +
+          ';border-radius:999px;padding:6px 12px;font-size:.74rem;font-weight:700;cursor:pointer;">' + t[1] + '</button>';
+      }).join("") +
+      '</div>';
+  }
+
+  function setFilter(f) {
+    S.filter = f;
+    renderPage();
+  }
+
+  function renderList() {
+    var box = document.getElementById("poList");
+    if (!box) return;
+    var list = S.pos;
+    if (isAdmin() && S.filter !== "ALL") {
+      list = list.filter(function (p) { return p.status === S.filter; });
+    }
+    if (!list.length) {
+      box.innerHTML = '<div style="text-align:center;padding:32px 16px;color:var(--on-surface-variant);font-size:.82rem;">Belum ada PO' +
+        (isAdmin() && S.filter !== "ALL" ? " berstatus " + STATUS_LABEL[S.filter].toLowerCase() : "") + '.</div>';
+      return;
+    }
+    box.innerHTML = list.map(poCard).join("");
+  }
+
+  function poCard(p) {
+    var lines = p.lines.map(function (l) {
+      var qty = l.status === "PENDING" ? l.qty : (l.qtyApproved || l.qty);
+      return '<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed var(--outline-variant);">' +
+        '<span style="font-size:.8rem;">' + esc(l.item) +
+          (l.supplier ? '<span style="font-size:.66rem;color:var(--on-surface-variant);"> · ' + esc(l.supplier) + '</span>' : '') +
+        '</span>' +
+        '<span style="font-size:.8rem;font-weight:700;white-space:nowrap;">' + fmtQty(qty) + ' ' + esc(l.unit) + '</span>' +
+      '</div>';
+    }).join("");
+
+    var actions = "";
+    if (isAdmin()) {
+      if (p.status === "PENDING") {
+        actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;" onclick="PO.openApprove(\'' + p.poId + '\')">Setujui</button>' +
+                  '<button class="btn btn-outline" style="font-size:.75rem;padding:7px 12px;" onclick="PO.confirmCancel(\'' + p.poId + '\')">Batalkan</button>';
+      } else if (p.status === "APPROVED") {
+        actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;" onclick="PO.openSend(\'' + p.poId + '\')">Kirim ke Supplier</button>';
+      } else if (p.status === "SENT") {
+        actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;background:#16a34a;" onclick="PO.openReceive(\'' + p.poId + '\')">Barang Datang</button>';
+      }
+    } else if (p.status === "PENDING") {
+      actions = '<button class="btn btn-outline" style="font-size:.75rem;padding:7px 12px;" onclick="PO.confirmCancel(\'' + p.poId + '\')">Batalkan</button>';
+    }
+
+    return '<div class="card" style="padding:12px 14px;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px;">' +
+        '<div>' +
+          '<div style="font-weight:800;font-size:.86rem;">' + esc(p.poId) + '</div>' +
+          '<div style="font-size:.7rem;color:var(--on-surface-variant);">' + esc(p.division) + ' · ' + esc(p.requester) + ' · ' + fmtDate(p.date) + '</div>' +
+          (p.requestedDate ? '<div style="font-size:.7rem;color:#2563eb;">Dikirim: ' + fmtDate(p.requestedDate) + '</div>' : '') +
+        '</div>' +
+        '<span style="font-size:.66rem;font-weight:800;color:#fff;background:' + STATUS_COLOR[p.status] + ';border-radius:999px;padding:3px 9px;white-space:nowrap;">' + STATUS_LABEL[p.status] + '</span>' +
+      '</div>' +
+      lines +
+      (p.notes ? '<div style="font-size:.72rem;color:var(--on-surface-variant);margin-top:6px;">📝 ' + esc(p.notes) + '</div>' : '') +
+      (actions ? '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">' + actions + '</div>' : '') +
+    '</div>';
+  }
+
+  /* ── buat PO (staff) ────────────────────────────────────────────── */
+
+  function openCreate() {
+    var u = user();
+    if (!u) return;
+    var divs = (u.divisions || []).slice();
+    S.cart = [];
+    S.division = divs[0] || "KITCHEN";
+
+    dialog(
+      '<div class="dialog-handle"></div>' +
+      '<div class="dialog-title">Buat PO</div>' +
+      '<div class="dialog-body" style="display:flex;flex-direction:column;gap:10px;">' +
+        (divs.length > 1
+          ? '<label style="font-size:.74rem;font-weight:700;">Divisi</label>' +
+            '<select id="poDivSelect" class="form-input" onchange="PO.changeDivision(this.value)">' +
+              divs.map(function (d) { return '<option value="' + esc(d) + '">' + esc(d) + '</option>'; }).join("") +
+            '</select>'
+          : '') +
+        '<input id="poItemSearch" class="form-input" placeholder="Cari barang…" oninput="PO.searchItems(this.value)">' +
+        '<div id="poItemList" style="max-height:34vh;overflow-y:auto;border:1px solid var(--outline-variant);border-radius:10px;"></div>' +
+        '<div style="font-size:.74rem;font-weight:800;margin-top:2px;">Keranjang</div>' +
+        '<div id="poCart" style="font-size:.8rem;"></div>' +
+        '<label style="font-size:.74rem;font-weight:700;">Tanggal kirim diminta (opsional)</label>' +
+        '<input id="poReqDate" type="date" class="form-input" min="' + todayIso() + '">' +
+        '<input id="poNotes" class="form-input" placeholder="Catatan (opsional)" maxlength="300">' +
+      '</div>' +
+      '<div class="dialog-actions">' +
+        '<button class="btn btn-outline" onclick="PO.closeDialog()">Batal</button>' +
+        '<button class="btn btn-primary" onclick="PO.submitCreate()">Kirim PO</button>' +
+      '</div>'
+    );
+    renderItemPicker("");
+    renderCart();
+  }
+
+  function itemsForDivision(div) {
+    if (!window.DataService) return [];
+    var all = DataService.getAllItems("ALL") || [];
+    return all.filter(function (it) {
+      return String(it.division || "").toUpperCase() === String(div).toUpperCase();
+    });
+  }
+
+  function renderItemPicker(q) {
+    var box = document.getElementById("poItemList");
+    if (!box) return;
+    var items = itemsForDivision(S.division).sort(function (a, b) {
+      return (Number(a.stock) || 0) - (Number(b.stock) || 0);
+    });
+    var key = String(q || "").trim().toLowerCase();
+    if (key) {
+      items = items.filter(function (it) { return String(it.name || "").toLowerCase().indexOf(key) !== -1; });
+    }
+    if (!items.length) {
+      box.innerHTML = '<div style="padding:12px;font-size:.78rem;color:var(--on-surface-variant);">Barang tidak ditemukan.</div>';
+      return;
+    }
+    S.pickerItems = items;
+    box.innerHTML = items.slice(0, 60).map(function (it, i) {
+      var low = Number(it.stock) <= 0;
+      return '<div style="display:flex;align-items:center;gap:6px;padding:7px 9px;border-bottom:1px solid var(--outline-variant);">' +
+        '<div style="flex:1;min-width:0;">' +
+          '<div style="font-size:.78rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(it.name) + '</div>' +
+          '<div style="font-size:.66rem;color:' + (low ? '#b91c1c' : 'var(--on-surface-variant)') + ';' + (low ? 'font-weight:700;' : '') + '">stok: ' + fmtQty(it.stock) + ' ' + esc(it.unit) + '</div>' +
+        '</div>' +
+        '<input id="poItemQty_' + i + '" type="number" inputmode="decimal" min="0" step="any" placeholder="qty" style="width:62px;padding:5px 6px;border:1px solid var(--outline-variant);border-radius:8px;font-size:.78rem;text-align:right;">' +
+        '<button type="button" onclick="PO.addToCart(' + i + ')" style="border:none;background:var(--primary);color:#fff;border-radius:8px;width:30px;height:30px;font-size:1rem;cursor:pointer;">+</button>' +
+      '</div>';
+    }).join("");
+  }
+
+  function searchItems(q) {
+    renderItemPicker(q);
+  }
+
+  function changeDivision(div) {
+    S.division = div;
+    renderItemPicker((document.getElementById("poItemSearch") || {}).value || "");
+  }
+
+  function addToCart(i) {
+    var it = S.pickerItems[i];
+    if (!it) return;
+    var input = document.getElementById("poItemQty_" + i);
+    var qty = parseFloat(String((input && input.value) || "0").replace(",", "."));
+    if (!(qty > 0)) { toast("Isi qty dulu ya.", "warning"); return; }
+    var key = String(it.name).trim().toLowerCase();
+    var existing = null;
+    for (var j = 0; j < S.cart.length; j++) {
+      if (String(S.cart[j].name).trim().toLowerCase() === key) existing = S.cart[j];
+    }
+    if (existing) existing.qty += qty;
+    else S.cart.push({ name: it.name, unit: it.unit || "-", division: S.division, qty: qty });
+    if (input) input.value = "";
+    renderCart();
+  }
+
+  function removeFromCart(i) {
+    S.cart.splice(i, 1);
+    renderCart();
+  }
+
+  function renderCart() {
+    var box = document.getElementById("poCart");
+    if (!box) return;
+    if (!S.cart.length) {
+      box.innerHTML = '<div style="font-size:.74rem;color:var(--on-surface-variant);">Keranjang kosong.</div>';
+      return;
+    }
+    box.innerHTML = S.cart.map(function (c, i) {
+      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;">' +
+        '<span style="font-size:.78rem;">' + esc(c.name) + '</span>' +
+        '<span style="display:flex;align-items:center;gap:6px;">' +
+          '<span style="font-size:.78rem;font-weight:700;">' + fmtQty(c.qty) + ' ' + esc(c.unit) + '</span>' +
+          '<button type="button" onclick="PO.removeFromCart(' + i + ')" style="border:none;background:none;color:#b91c1c;font-size:.9rem;cursor:pointer;">✕</button>' +
+        '</span>' +
+      '</div>';
+    }).join("");
+  }
+
+  function submitCreate() {
+    if (!S.cart.length) { toast("Keranjang masih kosong.", "warning"); return; }
+    var reqDate = (document.getElementById("poReqDate") || {}).value || "";
+    var notes = (document.getElementById("poNotes") || {}).value || "";
+    api("createpo", { items: S.cart, requestedDate: reqDate, notes: notes }).then(function (res) {
+      if (!res || !res.success) { toast((res && res.message) || "Gagal membuat PO.", "error"); return; }
+      toast(res.message, "success");
+      closeDialog();
+      S.filter = "PENDING";
+      renderPage();
+    });
+  }
+
+  /* ── approve (admin) ────────────────────────────────────────────── */
+
+  function openApprove(poId) {
+    var p = findPO(poId);
+    if (!p) return;
+    var rows = p.lines.filter(function (l) { return l.status === "PENDING"; });
+    S.approveRows = rows;
+
+    dialog(
+      '<div class="dialog-handle"></div>' +
+      '<div class="dialog-title">Setujui ' + esc(poId) + '</div>' +
+      '<div class="dialog-body" style="display:flex;flex-direction:column;gap:10px;">' +
+        '<div style="font-size:.72rem;color:var(--on-surface-variant);">Ubah qty kalau perlu, lalu setujui.</div>' +
+        rows.map(function (l) {
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+            '<span style="font-size:.8rem;">' + esc(l.item) +
+              '<br><span style="font-size:.66rem;color:var(--on-surface-variant);">minta ' + fmtQty(l.qty) + ' ' + esc(l.unit) + '</span></span>' +
+            '<input id="poAppr_' + l.row + '" type="number" inputmode="decimal" min="0" step="any" value="' + l.qty + '" style="width:76px;padding:6px;border:1px solid var(--outline-variant);border-radius:8px;text-align:right;font-size:.8rem;">' +
+          '</div>';
+        }).join("") +
+        '<label style="font-size:.74rem;font-weight:700;margin-top:4px;">Tanggal kirim diminta</label>' +
+        '<input id="poApprDate" type="date" class="form-input" value="' + esc(p.requestedDate || "") + '">' +
+      '</div>' +
+      '<div class="dialog-actions">' +
+        '<button class="btn btn-outline" onclick="PO.closeDialog()">Batal</button>' +
+        '<button class="btn btn-primary" onclick="PO.submitApprove(\'' + poId + '\')">Setujui</button>' +
+      '</div>'
+    );
+  }
+
+  function submitApprove(poId) {
+    var lines = (S.approveRows || []).map(function (l) {
+      var inp = document.getElementById("poAppr_" + l.row);
+      return { row: l.row, qtyApproved: inp ? inp.value : l.qty };
+    });
+    var reqDate = (document.getElementById("poApprDate") || {}).value || "";
+    api("poapprove", { poId: poId, lines: lines, requestedDate: reqDate }).then(function (res) {
+      if (!res || !res.success) { toast((res && res.message) || "Gagal menyetujui.", "error"); return; }
+      toast(res.message, "success");
+      closeDialog();
+      S.filter = "APPROVED";
+      renderPage();
+    });
+  }
+
+  /* ── kirim ke supplier (admin) ──────────────────────────────────── */
+
+  function buildGroups(p) {
+    var groups = [];
+    var idx = {};
+    p.lines.filter(function (l) { return l.status === "APPROVED"; }).forEach(function (l) {
+      var sup = String(l.supplier || "").trim();
+      var map = sup ? null : supplierFor(l.item);
+      if (!sup && map) sup = String(map.supplier || "").trim();
+      var wa = String(l.wa || (map ? map.wa : "") || "").trim();
+      var key = (sup || "__none__").toLowerCase();
+      if (idx[key] === undefined) {
+        idx[key] = groups.length;
+        groups.push({ supplier: sup, wa: wa, rows: [], items: [] });
+      }
+      var g = groups[idx[key]];
+      g.rows.push(l.row);
+      g.items.push(l);
+    });
+    return groups;
+  }
+
+  function buildMessage(p, group) {
+    var tpl = (S.settings && S.settings.template) ||
+      "{items}\n\nDikirim: {tanggal_kirim}\n\nMohon diproses ya, terima kasih.";
+    var items = group.items.map(function (l) {
+      return "- " + l.item + " — " + fmtQty(l.qtyApproved || l.qty) + " " + l.unit;
+    }).join("\n");
+    var tgl = p.requestedDate ? fmtDate(p.requestedDate) : "secepatnya";
+    return tpl.replace(/\{items\}/g, items).replace(/\{tanggal_kirim\}/g, tgl);
+  }
+
+  function waDigits(wa) {
+    var d = String(wa || "").replace(/\D/g, "");
+    if (d.indexOf("0") === 0) d = "62" + d.slice(1);
+    return d;
+  }
+
+  function openSend(poId) {
+    var p = findPO(poId);
+    if (!p) return;
+    S.sendGroups = buildGroups(p);
+    var names = supplierNames();
+
+    dialog(
+      '<div class="dialog-handle"></div>' +
+      '<div class="dialog-title">Kirim ' + esc(poId) + '</div>' +
+      '<div class="dialog-body" style="display:flex;flex-direction:column;gap:12px;">' +
+        (S.sendGroups.length ? S.sendGroups.map(function (g, i) {
+          var msg = buildMessage(p, g);
+          var wa = g.wa || "";
+          var link = waDigits(wa) ? "https://wa.me/" + waDigits(wa) + "?text=" + encodeURIComponent(msg) : "";
+          return '<div style="border:1px solid var(--outline-variant);border-radius:12px;padding:10px;">' +
+            '<div style="font-size:.74rem;font-weight:800;margin-bottom:6px;">' + (g.supplier ? "🚚 " + esc(g.supplier) : "⚠️ Supplier belum diset") + '</div>' +
+            (g.supplier
+              ? ''
+              : '<select id="poSup_' + i + '" class="form-input" style="font-size:.78rem;margin-bottom:6px;" onchange="PO.setGroupSupplier(' + i + ', this.value)">' +
+                  '<option value="">— pilih supplier —</option>' +
+                  names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join("") +
+                '</select>') +
+            '<input id="poWa_' + i + '" class="form-input" style="font-size:.78rem;margin-bottom:6px;" placeholder="No WA supplier (62…)" value="' + esc(wa) + '" oninput="PO.setGroupWa(' + i + ', this.value)">' +
+            '<div style="font-size:.76rem;line-height:1.5;margin-bottom:8px;">' +
+              g.items.map(function (l) {
+                return '<div style="display:flex;justify-content:space-between;gap:8px;"><span>' + esc(l.item) + '</span><strong>' + fmtQty(l.qtyApproved || l.qty) + ' ' + esc(l.unit) + '</strong></div>';
+              }).join("") +
+            '</div>' +
+            '<pre style="white-space:pre-wrap;font-family:inherit;font-size:.72rem;background:var(--surface-variant,#eef2f6);border-radius:8px;padding:8px;margin:0 0 8px 0;">' + esc(msg) + '</pre>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+              (link
+                ? '<a href="' + link + '" target="_blank" rel="noopener" style="text-decoration:none;background:#16a34a;color:#fff;border-radius:8px;padding:7px 12px;font-size:.74rem;font-weight:700;">💬 Buka WA</a>'
+                : '<span style="font-size:.7rem;color:#b91c1c;">Isi no WA dulu</span>') +
+              '<button type="button" class="btn btn-outline" style="font-size:.74rem;padding:7px 12px;" onclick="PO.markSent(' + i + ')">✓ Tandai Terkirim</button>' +
+            '</div>' +
+          '</div>';
+        }).join("") : '<div style="font-size:.8rem;">Tidak ada barang APPROVED di PO ini.</div>') +
+      '</div>' +
+      '<div class="dialog-actions">' +
+        '<button class="btn btn-outline" onclick="PO.closeDialog()">Tutup</button>' +
+      '</div>'
+    );
+  }
+
+  function setGroupSupplier(i, val) {
+    if (S.sendGroups[i]) S.sendGroups[i].supplier = val;
+  }
+
+  function setGroupWa(i, val) {
+    if (S.sendGroups[i]) S.sendGroups[i].wa = val;
+  }
+
+  function markSent(i) {
+    var g = S.sendGroups[i];
+    if (!g) return;
+    if (!g.supplier) { toast("Pilih supplier dulu.", "warning"); return; }
+    var p = null;
+    for (var k = 0; k < S.pos.length; k++) {
+      if (S.pos[k].lines.some(function (l) { return l.row === g.rows[0]; })) p = S.pos[k];
+    }
+    if (!p) return;
+    api("posent", {
+      poId: p.poId,
+      groups: [{ supplier: g.supplier, wa: g.wa || "", rows: g.rows }]
+    }).then(function (res) {
+      if (!res || !res.success) { toast((res && res.message) || "Gagal menandai terkirim.", "error"); return; }
+      toast(res.message, "success");
+      closeDialog();
+      S.filter = "APPROVED";
+      renderPage();
+    });
+  }
+
+  /* ── terima barang (admin) ──────────────────────────────────────── */
+
+  function openReceive(poId) {
+    var p = findPO(poId);
+    if (!p) return;
+    var groups = [];
+    var idx = {};
+    p.lines.filter(function (l) { return l.status === "SENT"; }).forEach(function (l) {
+      var key = String(l.supplier || "—").toLowerCase();
+      if (idx[key] === undefined) {
+        idx[key] = groups.length;
+        groups.push({ supplier: l.supplier || "—", rows: [], items: [] });
+      }
+      groups[idx[key]].rows.push(l.row);
+      groups[idx[key]].items.push(l);
+    });
+    S.receiveGroups = groups;
+
+    dialog(
+      '<div class="dialog-handle"></div>' +
+      '<div class="dialog-title">Barang Datang — ' + esc(poId) + '</div>' +
+      '<div class="dialog-body" style="display:flex;flex-direction:column;gap:10px;">' +
+        '<div style="font-size:.72rem;color:var(--on-surface-variant);">Tandai diterima → stok otomatis bertambah.</div>' +
+        groups.map(function (g, i) {
+          return '<div style="border:1px solid var(--outline-variant);border-radius:12px;padding:10px;">' +
+            '<div style="font-size:.74rem;font-weight:800;margin-bottom:6px;">🚚 ' + esc(g.supplier) + '</div>' +
+            g.items.map(function (l) {
+              return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.8rem;padding:2px 0;"><span>' + esc(l.item) + '</span><strong>' + fmtQty(l.qtyApproved || l.qty) + ' ' + esc(l.unit) + '</strong></div>';
+            }).join("") +
+            '<button type="button" class="btn btn-primary" style="background:#16a34a;font-size:.74rem;padding:7px 12px;margin-top:8px;" onclick="PO.submitReceive(' + i + ')">✓ Terima grup ini</button>' +
+          '</div>';
+        }).join("") +
+      '</div>' +
+      '<div class="dialog-actions">' +
+        '<button class="btn btn-outline" onclick="PO.closeDialog()">Tutup</button>' +
+      '</div>'
+    );
+  }
+
+  function submitReceive(i) {
+    var g = S.receiveGroups[i];
+    if (!g) return;
+    var p = null;
+    for (var k = 0; k < S.pos.length; k++) {
+      if (S.pos[k].lines.some(function (l) { return l.row === g.rows[0]; })) p = S.pos[k];
+    }
+    if (!p) return;
+    api("poreceive", { poId: p.poId, rows: g.rows }).then(function (res) {
+      if (!res || !res.success) { toast((res && res.message) || "Gagal menandai diterima.", "error"); return; }
+      toast(res.message, "success");
+      closeDialog();
+      S.filter = "SENT";
+      renderPage();
+    });
+  }
+
+  /* ── batal ──────────────────────────────────────────────────────── */
+
+  function confirmCancel(poId) {
+    dialog(
+      '<div class="dialog-handle"></div>' +
+      '<div class="dialog-title">Batalkan ' + esc(poId) + '?</div>' +
+      '<div class="dialog-body">PO ini akan ditandai dibatalkan dan tidak bisa dilanjutkan.</div>' +
+      '<div class="dialog-actions">' +
+        '<button class="btn btn-outline" onclick="PO.closeDialog()">Tidak</button>' +
+        '<button class="btn btn-primary" style="background:#b91c1c;" onclick="PO.doCancel(\'' + poId + '\')">Ya, Batalkan</button>' +
+      '</div>'
+    );
+  }
+
+  function doCancel(poId) {
+    api("pocancel", { poId: poId }).then(function (res) {
+      if (!res || !res.success) { toast((res && res.message) || "Gagal membatalkan.", "error"); return; }
+      toast(res.message, "success");
+      closeDialog();
+      renderPage();
+    });
+  }
+
+  /* ── template pesan (admin) ─────────────────────────────────────── */
+
+  function openTemplate() {
+    var tpl = (S.settings && S.settings.template) || "";
+    dialog(
+      '<div class="dialog-handle"></div>' +
+      '<div class="dialog-title">Template Pesan WA</div>' +
+      '<div class="dialog-body" style="display:flex;flex-direction:column;gap:8px;">' +
+        '<div style="font-size:.7rem;color:var(--on-surface-variant);">{items} = daftar barang, {tanggal_kirim} = tanggal kirim.</div>' +
+        '<textarea id="poTpl" class="form-input" rows="7" style="font-family:inherit;font-size:.8rem;">' + esc(tpl) + '</textarea>' +
+      '</div>' +
+      '<div class="dialog-actions">' +
+        '<button class="btn btn-outline" onclick="PO.closeDialog()">Batal</button>' +
+        '<button class="btn btn-primary" onclick="PO.submitTemplate()">Simpan</button>' +
+      '</div>'
+    );
+  }
+
+  function submitTemplate() {
+    var tpl = (document.getElementById("poTpl") || {}).value || "";
+    api("posavetemplate", { template: tpl }).then(function (res) {
+      if (!res || !res.success) { toast((res && res.message) || "Gagal menyimpan template.", "error"); return; }
+      S.settings.template = tpl;
+      toast(res.message, "success");
+      closeDialog();
+    });
+  }
+
+  /* ── expose ─────────────────────────────────────────────────────── */
+
+  window.PO = {
+    renderPage: renderPage,
+    setFilter: setFilter,
+    openCreate: openCreate,
+    changeDivision: changeDivision,
+    searchItems: searchItems,
+    addToCart: addToCart,
+    removeFromCart: removeFromCart,
+    submitCreate: submitCreate,
+    openApprove: openApprove,
+    submitApprove: submitApprove,
+    openSend: openSend,
+    setGroupSupplier: setGroupSupplier,
+    setGroupWa: setGroupWa,
+    markSent: markSent,
+    openReceive: openReceive,
+    submitReceive: submitReceive,
+    confirmCancel: confirmCancel,
+    doCancel: doCancel,
+    openTemplate: openTemplate,
+    submitTemplate: submitTemplate,
+    closeDialog: closeDialog
+  };
 })();
 </script>
 

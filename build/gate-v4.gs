@@ -674,6 +674,13 @@ function doPost(e) {
     return handleAskAI_(e, user, body);
   }
 
+  // ── AKSI PURCHASE ORDER (PO) ──
+  if (action === "createpo" || action === "listpo" || action === "poapprove" ||
+      action === "pocancel" || action === "posent" || action === "poreceive" ||
+      action === "posavetemplate") {
+    return createJsonResponse(handlePOAction_(action, body, user));
+  }
+
   // Bersihkan jejak kredensial supaya tidak ikut tersimpan di log mutasi.
   delete body.authPin;
   delete body.authUser;
