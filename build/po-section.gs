@@ -381,7 +381,7 @@ function _poReceive_(ss, body, user) {
     sh.getRange(Number(rn), 14).setValue(now);
 
     logSheet.appendRow([
-      "PO-" + poId + "-" + rn,
+      "RCV-" + poId + "-" + rn,
       now,
       division,
       user.name || user.username,
@@ -390,7 +390,7 @@ function _poReceive_(ss, body, user) {
       unit,
       "IN",
       qty,
-      "Penerimaan PO " + poId,
+      "Penerimaan " + poId,
       price,
       Math.round(qty * price)
     ]);
