@@ -19,7 +19,7 @@ say "1/5 build Code.gs dari sumber user"
 python3 build/build_codegs.py "$SRC_GAS"
 
 say "2/5 tes"
-for t in test_gate_v4 test_fetch_shim test-monthly-sheets test-add-item-stock test_po; do
+for t in test_gate_v4 test_fetch_shim test-monthly-sheets test-add-item-stock test_po test_akses_divisi; do
   printf '%-26s ' "$t"
   node "security-tools/${t}.js" | tail -1
 done

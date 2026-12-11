@@ -36,6 +36,8 @@ function makeSheet(name, rows) {
         },
         setValue(v) { return rng.setValues([[v]]); },
         getValue() { return rng.getValues()[0][0]; },
+        getFormula() { return ""; },
+        setFormula() { return rng; },
         setFontWeight() { return rng; },
         setBackground() { return rng; },
         setFontColor() { return rng; },
@@ -51,13 +53,27 @@ function makeSheet(name, rows) {
   return sheet;
 }
 
+// Baris 4 = header; kolom 30/31 dipakai untuk uji refresh summary (JUMLAH IN / STOK AKHIR).
+const SUM_IN = 29;    // 0-based index kolom 30
+const SUM_STOCK = 30; // 0-based index kolom 31
+function sumRow(name, stock, price) {
+  const r = [name, stock, "", price];
+  r[SUM_IN] = 0;
+  r[SUM_STOCK] = 0;
+  return r;
+}
+const headerRow = ["", "", "", ""];
+headerRow[SUM_IN] = "JUMLAH IN";
+headerRow[SUM_STOCK] = "STOK AKHIR";
+
 const monthly = makeSheet("Des 2026", [
   ["", "", "", ""],
   ["", "", "", ""],
   ["", "", "", ""],
-  ["Cabai Rawit", 10, "", 25000],
-  ["Bawang Merah", 5, "", 30000],
-  ["Tomat", 0, "", 12000]
+  headerRow,                       // baris 4 = header (sesuai sheet asli)
+  sumRow("Cabai Rawit", 10, 25000),
+  sumRow("Bawang Merah", 5, 30000),
+  sumRow("Tomat", 0, 12000)
 ]);
 
 const sheets = [];
@@ -186,13 +202,18 @@ assert(l.pos[0].lines[0].supplier === "Pasar BSD", "supplier tersimpan");
 assert(l.suppliers.some(s => s.item === "Cabai Rawit" && s.supplier === "Pasar BSD"), "mapping supplier tersimpan otomatis");
 
 // 7. terima barang → stok masuk
-const before = monthly.data[3][2 * new Date().getDate() + 2] || 0;
+const before = monthly.data[4][2 * new Date().getDate() + 2] || 0;
 r = _poReceive_(ss, { poId: l.pos[0].poId, rows: [row1, row2] }, admin);
 assert(r.success, "poreceive sukses: " + r.message);
 l = _poList_(ss, {}, admin);
 assert(l.pos[0].status === "RECEIVED", "status RECEIVED");
-const after = monthly.data[3][2 * new Date().getDate() + 2] || 0;
+const after = monthly.data[4][2 * new Date().getDate() + 2] || 0;
 assert(after === before + 1.5, "stok bulanan Cabai Rawit naik 1.5 (" + before + " -> " + after + ")");
+assert(Array.isArray(r.items) && r.items.length === 2, "respons terima membawa daftar item untuk update lokal");
+assert(r.items[0].name === "Cabai Rawit" && Number(r.items[0].qty) === 1.5, "item+Qty di respons: " + JSON.stringify(r.items[0]));
+assert(Number(monthly.data[4][SUM_IN]) === 1.5, "summary JUMLAH IN ikut naik (" + monthly.data[4][SUM_IN] + ")");
+assert(Number(monthly.data[4][SUM_STOCK]) === 1.5, "summary STOK AKHIR ikut naik (" + monthly.data[4][SUM_STOCK] + ")");
+
 const log = ss.getSheetByName("MUTASI_APP");
 assert(log && log.data.length === 3, "MUTASI_APP berisi 2 baris IN");
 assert(log.data[1][7] === "IN" && Number(log.data[1][8]) === 1.5, "baris IN qty 1.5");

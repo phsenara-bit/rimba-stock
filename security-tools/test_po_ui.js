@@ -100,7 +100,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok("sheet pakai layout flex (po-sheet)", !!sheet);
     ok("ada area scroll .po-body", !!doc.querySelector("#poDialog .po-body"));
     ok("kolom tanggal kirim TIDAK ada untuk staf", !doc.getElementById("poReqDate"));
-    ok("catatan: tanggal diatur admin", (doc.querySelector("#poDialog .po-body") || {}).textContent.indexOf("diatur admin") !== -1);
+    ok("keranjang inline lama sudah dihapus", !doc.getElementById("poCart"));
+    ok("tombol keranjang di kanan atas ada", !!doc.querySelector("#poDialog .po-cartbtn"));
+    ok("badge keranjang sembunyi saat kosong", (doc.getElementById("poCartCount") || {}).style.display === "none");
+    ok("tidak ada nama supplier di layar staf", (doc.querySelector("#poDialog").textContent || "").toLowerCase().indexOf("supplier") === -1);
     const qty = doc.getElementById("poItemQty_0");
     ok("input qty ada", !!qty);
     const style = window.getComputedStyle(qty);
@@ -110,17 +113,34 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok("tidak ada error konsol", errors.length === 0, errors);
   }
 
-  // ── 3. Tap ganda "Kirim PO" cuma bikin satu PO ───────────────────────
-  console.log("\n=== 3. Kirim PO dua kali cepat = satu permintaan ===");
+  // ── 3. Keranjang melayang + recap yang bisa diedit ───────────────────
+  console.log("\n=== 3. Keranjang: badge, geter, recap ===");
   {
     const { window, calls, errors } = boot();
     window.PO.openCreate();
-    // Isi keranjang langsung (picker tidak diuji di sini).
     window.PO.addToCart(0);
     ok("qty kosong ditolak", calls.indexOf("createpo") === -1);
-    const input = window.document.getElementById("poItemQty_0");
+
+    const doc = window.document;
+    const input = doc.getElementById("poItemQty_0");
     input.value = "2";
     window.PO.addToCart(0);
+    const badge = doc.getElementById("poCartCount");
+    ok("badge keranjang jadi 1", badge && badge.style.display === "block" && badge.textContent === "1", badge && badge.textContent);
+    ok("badge beranimasi geter", badge.classList.contains("shake"));
+
+    window.PO.openCart();
+    const rows = doc.querySelectorAll("#poCartBody .po-cartrow");
+    ok("recap menampilkan 1 baris", rows.length === 1, rows.length);
+    ok("recap punya tombol − / +", doc.querySelectorAll("#poCartBody .po-step").length === 2);
+    ok("recap punya tombol hapus", !!doc.querySelector("#poCartBody .po-del"));
+    ok("recap punya kolom catatan", !!doc.getElementById("poNotes"));
+
+    window.PO.stepCart(0, 1);
+    ok("tombol + menambah qty", doc.getElementById("poCartQty_0").value === "3", doc.getElementById("poCartQty_0").value);
+    window.PO.stepCart(0, -1);
+    ok("tombol − mengurangi qty", doc.getElementById("poCartQty_0").value === "2", doc.getElementById("poCartQty_0").value);
+
     const nol = calls.filter(c => c === "createpo").length;
     window.PO.submitCreate();
     window.PO.submitCreate();   // tap kedua saat request pertama belum balik
@@ -128,6 +148,18 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const total = calls.filter(c => c === "createpo").length;
     ok("hanya satu createpo terkirim", total === nol + 1, { nol, total });
     ok("dialog tertutup setelah sukses", !window.document.getElementById("poDialog").classList.contains("show"));
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
+  // ── 3b. Stok lokal ikut naik setelah PO diterima ─────────────────────
+  console.log("\n=== 3b. applyIncomingStock (bug stok -9) ===");
+  {
+    const { window, errors } = boot();
+    const before = window.DataService.getAllItems("ALL").find(i => i.name === "Cabai Rawit").stock;
+    const updated = window.DataService.applyIncomingStock("Cabai Rawit", 15);
+    ok("stok bertambah 15", updated && updated.stock === before + 15, { before, after: updated && updated.stock });
+    const reload = window.localStorage.getItem("rimba_alam_items_v8") || "";
+    ok("perubahan tersimpan ke storage", reload.indexOf("Cabai Rawit") !== -1);
     ok("tidak ada error konsol", errors.length === 0, errors);
   }
 

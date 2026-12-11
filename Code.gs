@@ -4251,6 +4251,55 @@ function _poSent_(ss, body, user) {
   return { success: true, message: poId + " ditandai terkirim (" + updated + " baris)." };
 }
 
+/**
+ * Sel summary (JUMLAH IN / STOK AKHIR) kadang belum recalculate saat script
+ * baru menulis sel harian — akibatnya aplikasi membaca stok lama (kasus
+ * "sedotan +15 sudah masuk di sheet, aplikasi masih -9"). Helper ini memaksa
+ * summary ikut ter-update: kalau selnya formula, formula ditulis ulang supaya
+ * dihitung ulang; kalau selnya angka biasa, nilainya ditambah langsung.
+ */
+function _poRefreshSummary_(ss, itemName, qty, dateStr) {
+  try {
+    const parts = String(dateStr || "").split("-");
+    const year = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10);
+    if (!year || !month) return;
+    const sh = getOrCreateMonthlySheet(ss, year, month);
+    if (!sh) return;
+    const last = sh.getLastRow();
+    if (last < 4) return;
+
+    const names = sh.getRange(4, 1, last - 3, 1).getValues();
+    const key = String(itemName || "").trim().toLowerCase();
+    let row = -1;
+    for (let i = 0; i < names.length; i++) {
+      if (String(names[i][0] || "").trim().toLowerCase() === key) { row = i + 4; break; }
+    }
+    if (row < 0) return;
+
+    const lastCol = sh.getLastColumn();
+    const header = sh.getRange(4, 1, 1, lastCol).getValues()[0] || [];
+    const add = parseFloat(String(qty).replace(",", ".")) || 0;
+
+    for (let c = 5; c <= lastCol; c++) {
+      const h = String(header[c - 1] || "").toUpperCase().replace(/\s+/g, " ");
+      const isIn = h.indexOf("JUMLAH IN") !== -1;
+      const isStock = h.indexOf("STOK AKHIR") !== -1 || h.indexOf("SISA STOK") !== -1;
+      if (!isIn && !isStock) continue;
+      const cell = sh.getRange(row, c);
+      const formula = cell.getFormula();
+      if (formula) {
+        cell.setFormula(formula);            // paksa recalc formula yang sama
+      } else {
+        const cur = parseFloat(String(cell.getValue() || "0").replace(/,/g, ".")) || 0;
+        cell.setValue(Math.round((cur + add) * 1000) / 1000);
+      }
+    }
+  } catch (e) {
+    console.warn("poRefreshSummary: " + e);
+  }
+}
+
 function _poReceive_(ss, body, user) {
   const sh = _poSheet_(ss);
   const poId = String(body.poId || "");
@@ -4262,6 +4311,7 @@ function _poReceive_(ss, body, user) {
   const today = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd");
   const logSheet = _poLogSheet_(ss);
   let updated = 0;
+  const applied = [];
 
   rows.forEach(function (rn) {
     const idx = Number(rn) - 2;
@@ -4302,11 +4352,19 @@ function _poReceive_(ss, body, user) {
       isEdit: false,
       oldQty: 0
     });
+    // Formula summary jangan sampai ketinggalan → stok di aplikasi langsung benar.
+    _poRefreshSummary_(ss, item, qty, today);
+    applied.push({ name: item, qty: qty, unit: unit, division: division });
     updated++;
   });
 
   if (!updated) return { success: false, message: "Tidak ada baris SENT yang bisa diterima." };
-  return { success: true, message: "Barang " + poId + " diterima, stok masuk (" + updated + " baris)." };
+  try { SpreadsheetApp.flush(); } catch (e) {}
+  return {
+    success: true,
+    message: "Barang " + poId + " diterima, stok masuk (" + updated + " baris).",
+    items: applied
+  };
 }
 
 function _poSaveTemplate_(ss, body) {
