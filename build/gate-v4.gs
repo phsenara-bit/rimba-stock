@@ -675,9 +675,9 @@ function doPost(e) {
   }
 
   // ── AKSI PURCHASE ORDER (PO) ──
-  if (action === "createpo" || action === "listpo" || action === "poapprove" ||
-      action === "pocancel" || action === "posent" || action === "poreceive" ||
-      action === "posavetemplate") {
+  if (action === "createpo" || action === "listpo" || action === "pocount" ||
+      action === "poapprove" || action === "pocancel" || action === "posent" ||
+      action === "poreceive" || action === "posavetemplate") {
     return createJsonResponse(handlePOAction_(action, body, user));
   }
 

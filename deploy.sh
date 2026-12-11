@@ -19,12 +19,14 @@ say "1/5 build Code.gs dari sumber user"
 python3 build/build_codegs.py "$SRC_GAS"
 
 say "2/5 tes"
-for t in test_gate_v4 test_fetch_shim test-monthly-sheets test-add-item-stock; do
+for t in test_gate_v4 test_fetch_shim test-monthly-sheets test-add-item-stock test_po; do
   printf '%-26s ' "$t"
   node "security-tools/${t}.js" | tail -1
 done
-printf '%-26s ' "test_ai"
+printf '%-26s ' test_ai
 node security-tools/test_ai.js | tail -1
+printf '%-26s ' test_po_ui
+node security-tools/test_po_ui.js | tail -1
 
 say "3/5 push GitHub"
 if ! git diff --quiet || ! git diff --cached --quiet; then

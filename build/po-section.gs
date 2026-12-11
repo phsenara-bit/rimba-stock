@@ -166,6 +166,52 @@ function _poLogSheet_(ss) {
   return logSheet;
 }
 
+/** Timestamp ISO dari sel "yyyy-MM-dd HH:mm:ss" (WIB) → milidetik, atau 0 kalau tak terbaca. */
+function _poTimeMs_(v) {
+  if (v instanceof Date) return v.getTime();
+  const s = String(v || "").trim();
+  if (!s) return 0;
+  const t = new Date(s.replace(" ", "T") + "+07:00").getTime();
+  return isNaN(t) ? 0 : t;
+}
+
+function _poItemKey_(name, qty) {
+  return String(name || "").trim().toLowerCase() + "|" + (Number(qty) || 0);
+}
+
+/**
+ * Cegah PO dobel: submission identik (barang + qty sama, pemohon & divisi sama)
+ * yang masih PENDING dan baru masuk dalam beberapa menit dianggap satu PO.
+ * Dipakai karena tombol kirim di HP sering ditekan dua kali saat server lambat.
+ */
+const PO_DUPLICATE_WINDOW_MS = 3 * 60 * 1000;
+
+function _poFindRecentDuplicate_(sh, requester, items) {
+  const last = sh.getLastRow();
+  if (last < 2) return null;
+  const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
+  const nowMs = new Date().getTime();
+  const byId = {};
+
+  vals.forEach(function (r) {
+    if (!r[0]) return;
+    if (String(r[3] || "") !== String(requester || "")) return;
+    if (String(r[8] || "") !== "PENDING") return;
+    const ts = _poTimeMs_(r[13]);
+    if (!ts || nowMs - ts > PO_DUPLICATE_WINDOW_MS) return;
+    const id = String(r[0]);
+    if (!byId[id]) byId[id] = [];
+    byId[id].push(_poItemKey_(r[4], r[5]));
+  });
+
+  const wanted = items.map(function (it) { return _poItemKey_(it.name, it.qty); }).sort().join(",");
+  let found = null;
+  Object.keys(byId).forEach(function (id) {
+    if (byId[id].slice().sort().join(",") === wanted) found = id;
+  });
+  return found;
+}
+
 function _poCreate_(ss, body, user) {
   const sh = _poSheet_(ss);
   const items = Array.isArray(body.items) ? body.items : [];
@@ -175,10 +221,9 @@ function _poCreate_(ss, body, user) {
   const isPriv = _g2IsPrivileged(user.role);
   const now = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss");
   const tanggal = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd");
-  const poId = _poNextId_(sh);
-  const reqDate = String(body.requestedDate || "").trim().slice(0, 10);
   const notes = String(body.notes || "").slice(0, 300);
   const rows = [];
+  const norm = [];
 
   for (let i = 0; i < items.length; i++) {
     const it = items[i] || {};
@@ -190,10 +235,23 @@ function _poCreate_(ss, body, user) {
     if (!isPriv && allowed.length && allowed.indexOf(div) === -1) {
       return { success: false, message: "Divisi " + div + " bukan wewenang akun ini." };
     }
-    rows.push([poId, tanggal, div, user.name || user.username, name, qty, qty, unit,
-      "PENDING", "", "", reqDate, notes, now]);
+    norm.push({ name: name, qty: qty });
+    rows.push([null, tanggal, div, user.name || user.username, name, qty, qty, unit,
+      "PENDING", "", "", "", notes, now]);
   }
 
+  const dupId = _poFindRecentDuplicate_(sh, user.name || user.username, norm);
+  if (dupId) {
+    return {
+      success: true,
+      duplicate: true,
+      poId: dupId,
+      message: dupId + " sudah terkirim sebelumnya — tidak dibuat PO baru."
+    };
+  }
+
+  const poId = _poNextId_(sh);
+  rows.forEach(function (r) { r[0] = poId; });
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, PO_HEADERS.length).setValues(rows);
   return { success: true, poId: poId, message: poId + " dibuat (" + rows.length + " barang)." };
 }
@@ -254,11 +312,56 @@ function _poList_(ss, body, user) {
   };
 }
 
+/**
+ * Jumlah PO (bukan jumlah item) per status, untuk badge notifikasi.
+ * Admin melihat semua PO; staf hanya divisinya sendiri.
+ */
+function _poCount_(ss, user) {
+  const sh = ss.getSheetByName(SHEET_PO_NAME);
+  const out = { pending: 0, approved: 0, sent: 0 };
+  if (!sh) return { success: true, pending: 0, approved: 0, sent: 0 };
+  const last = sh.getLastRow();
+  if (last < 2) return { success: true, pending: 0, approved: 0, sent: 0 };
+
+  const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
+  const isPriv = _g2IsPrivileged(user.role);
+  const allowed = (user.divisions || []).map(function (d) { return String(d).toUpperCase(); });
+  const seen = {};
+
+  vals.forEach(function (r) {
+    const id = String(r[0] || "");
+    if (!id) return;
+    const div = String(r[2] || "").toUpperCase();
+    if (!isPriv && allowed.length && allowed.indexOf(div) === -1) return;
+    const st = String(r[8] || "");
+    if (!seen[id]) seen[id] = { pending: false, approved: false, sent: false };
+    if (st === "PENDING") seen[id].pending = true;
+    if (st === "APPROVED") seen[id].approved = true;
+    if (st === "SENT") seen[id].sent = true;
+  });
+
+  Object.keys(seen).forEach(function (id) {
+    const s = seen[id];
+    if (s.pending) out.pending++;
+    else if (s.approved) out.approved++;
+    else if (s.sent) out.sent++;
+  });
+
+  return { success: true, pending: out.pending, approved: out.approved, sent: out.sent };
+}
+
 function _poApprove_(ss, body, user) {
   const sh = _poSheet_(ss);
   const poId = String(body.poId || "");
   const lines = Array.isArray(body.lines) ? body.lines : [];
   const reqDate = String(body.requestedDate || "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(reqDate)) {
+    return { success: false, message: "Tanggal kirim wajib diisi (format yyyy-mm-dd)." };
+  }
+  const today = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd");
+  if (reqDate < today) {
+    return { success: false, message: "Tanggal kirim tidak boleh sebelum hari ini." };
+  }
   const last = sh.getLastRow();
   if (last < 2) return { success: false, message: "PO tidak ditemukan." };
   const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
@@ -278,7 +381,7 @@ function _poApprove_(ss, body, user) {
     if (!(qty > 0)) return { success: false, message: "Qty disetujui harus lebih dari 0." };
     sh.getRange(row, 7).setValue(qty);
     sh.getRange(row, 9).setValue("APPROVED");
-    if (reqDate) sh.getRange(row, 12).setValue(reqDate);
+    sh.getRange(row, 12).setValue(reqDate);
     sh.getRange(row, 14).setValue(now);
     updated++;
   }
@@ -453,6 +556,7 @@ function handlePOAction_(action, body, user) {
     }
     if (action === "createpo") return _poCreate_(ss, body, user);
     if (action === "listpo") return _poList_(ss, body, user);
+    if (action === "pocount") return _poCount_(ss, user);
 
     if (!_g2IsPrivileged(user.role)) {
       return { success: false, message: "Aksi ini hanya untuk Admin / Super Admin." };

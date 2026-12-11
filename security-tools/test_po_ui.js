@@ -1,0 +1,154 @@
+/**
+ * Tes UI PO di DOM sungguhan (jsdom): badge notifikasi, kartu prioritas di
+ * beranda, bottom sheet "Buat PO" yang ramah HP, dan pencegah PO dobel.
+ *
+ * Yang dijaga di sini (semuanya pernah rusak / diminta user):
+ *  - Badge nav = jumlah PO, bukan jumlah item.
+ *  - Kartu PO muncul di beranda (prioritas) dan bisa diklik.
+ *  - Form Buat PO: input qty & tombol tambah besar (≥44px), tanpa kolom
+ *    tanggal kirim (tanggal hanya diisi admin saat approve).
+ *  - Tap "Kirim PO" dua kali hanya menghasilkan satu permintaan createpo.
+ *
+ * Jalankan: cd security-tools && npm install && node test_po_ui.js
+ */
+const fs = require("fs");
+const path = require("path");
+const { JSDOM, VirtualConsole } = require("jsdom");
+
+const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+
+let pass = 0, fail = 0;
+function ok(name, cond, extra) {
+  if (cond) { pass++; console.log("  ok   " + name); }
+  else { fail++; console.log("  FAIL " + name + (extra === undefined ? "" : "  → " + JSON.stringify(extra))); }
+}
+
+const PO_ROW = ["PO-20261212-01", "2026-12-12", "KITCHEN", "Chef Rina", "Cabai Rawit", 2, 2, "kg",
+  "PENDING", "", "", "", "", "2026-12-12 09:00:00"];
+
+function boot(opts) {
+  const o = opts || {};
+  const errors = [];
+  const calls = [];
+  const vc = new VirtualConsole();
+  vc.on("jsdomError", e => errors.push("jsdomError: " + (e && e.message)));
+  vc.on("error", (...a) => errors.push("console.error: " + a.map(String).join(" ")));
+
+  const dom = new JSDOM(html, {
+    url: "https://rimbastock.local/",
+    runScripts: "dangerously",
+    pretendToBeVisual: true,
+    virtualConsole: vc,
+    beforeParse(window) {
+      window.fetch = async (url, init) => {
+        let body = {};
+        try { body = JSON.parse((init && init.body) || "{}"); } catch (e) {}
+        calls.push(body.action);
+        let payload = { success: true, transactions: [], data: [], items: [], users: [] };
+        if (body.action === "pocount") payload = { success: true, pending: 3, approved: 1, sent: 0 };
+        if (body.action === "listpo") payload = {
+          success: true, pos: [], suppliers: [], settings: {},
+          ...(o.withPO ? { pos: [{ poId: "PO-20261212-01", date: "2026-12-12", division: "KITCHEN", requester: "Chef Rina", requestedDate: "", notes: "", status: "PENDING", lines: [{ row: 2, item: "Cabai Rawit", qty: 2, qtyApproved: 2, unit: "kg", status: "PENDING", supplier: "", wa: "" }] }] } : {})
+        };
+        if (body.action === "createpo") payload = { success: true, poId: "PO-20261212-09", message: "PO-20261212-09 dibuat (1 barang)." };
+        return { ok: true, status: 200, json: async () => payload, text: async () => "" };
+      };
+      window.alert = () => {};
+      window.localStorage.setItem("rimba_alam_transactions_v8", JSON.stringify([]));
+      window.localStorage.setItem("rimba_alam_gas_url_v4", "https://gas.local/exec");
+      window.localStorage.setItem("rimba_alam_items_v8", JSON.stringify([
+        { id: 1, name: "Cabai Rawit", division: "KITCHEN", unit: "kg", stock: 0, price: 25000 },
+        { id: 2, name: "Bawang Merah", division: "KITCHEN", unit: "kg", stock: 1, price: 30000 },
+      ]));
+      window.sessionStorage.setItem("rimba_alam_session", JSON.stringify({
+        username: "ragil", name: "Ragil", role: "admin", division: "ADMIN",
+        divisions: ["KITCHEN", "BAR", "PASTRY", "LAINNYA"], loginAt: new Date().toISOString(),
+      }));
+    },
+  });
+  dom.window.addEventListener("error", ev => errors.push("window.error: " + ev.message));
+  return { window: dom.window, errors, calls };
+}
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+(async () => {
+  // ── 1. Beranda: kartu prioritas + badge jumlah PO ────────────────────
+  console.log("\n=== 1. Beranda: kartu PO & badge ===");
+  {
+    const { window, errors } = boot();
+    window.App.navigateTo("dashboard");
+    await wait(120);
+    const card = window.document.getElementById("poPriorityCard");
+    ok("kartu prioritas PO ada di beranda", !!card && card.innerHTML.indexOf("Purchase Order") !== -1);
+    ok("kartu menampilkan jumlah PO (3 menunggu)", !!card && card.textContent.indexOf("3 PO menunggu") !== -1, card && card.textContent.trim());
+    ok("kartu mengarah ke halaman PO", !!card && card.innerHTML.indexOf("navigateTo('po')") !== -1);
+    const badge = window.document.getElementById("poBadge");
+    ok("badge nav PO tampil dengan angka 3", !!badge && badge.style.display === "block" && badge.textContent === "3", badge && badge.textContent);
+    const navItems = [...window.document.querySelectorAll(".bottom-nav .nav-item")].map(b => b.getAttribute("data-page"));
+    ok("PO ada di posisi kedua nav", navItems.indexOf("po") === 1, navItems);
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
+  // ── 2. Dialog Buat PO ramah HP ───────────────────────────────────────
+  console.log("\n=== 2. Dialog Buat PO: target sentuh & tanpa tanggal ===");
+  {
+    const { window, errors } = boot();
+    window.PO.openCreate();
+    const doc = window.document;
+    const sheet = doc.querySelector("#poDialog .po-sheet");
+    ok("sheet pakai layout flex (po-sheet)", !!sheet);
+    ok("ada area scroll .po-body", !!doc.querySelector("#poDialog .po-body"));
+    ok("kolom tanggal kirim TIDAK ada untuk staf", !doc.getElementById("poReqDate"));
+    ok("catatan: tanggal diatur admin", (doc.querySelector("#poDialog .po-body") || {}).textContent.indexOf("diatur admin") !== -1);
+    const qty = doc.getElementById("poItemQty_0");
+    ok("input qty ada", !!qty);
+    const style = window.getComputedStyle(qty);
+    ok("tinggi input qty ≥ 44px", parseFloat(style.height) >= 44, style.height);
+    const add = doc.querySelector("#poItemDialog, #poDialog .po-add");
+    ok("tombol tambah ≥ 44px", !!add && parseFloat(window.getComputedStyle(add).height) >= 44, add && window.getComputedStyle(add).height);
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
+  // ── 3. Tap ganda "Kirim PO" cuma bikin satu PO ───────────────────────
+  console.log("\n=== 3. Kirim PO dua kali cepat = satu permintaan ===");
+  {
+    const { window, calls, errors } = boot();
+    window.PO.openCreate();
+    // Isi keranjang langsung (picker tidak diuji di sini).
+    window.PO.addToCart(0);
+    ok("qty kosong ditolak", calls.indexOf("createpo") === -1);
+    const input = window.document.getElementById("poItemQty_0");
+    input.value = "2";
+    window.PO.addToCart(0);
+    const nol = calls.filter(c => c === "createpo").length;
+    window.PO.submitCreate();
+    window.PO.submitCreate();   // tap kedua saat request pertama belum balik
+    await wait(150);
+    const total = calls.filter(c => c === "createpo").length;
+    ok("hanya satu createpo terkirim", total === nol + 1, { nol, total });
+    ok("dialog tertutup setelah sukses", !window.document.getElementById("poDialog").classList.contains("show"));
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
+  // ── 4. Approve: tanggal wajib, qty admin bisa diubah ─────────────────
+  console.log("\n=== 4. Dialog approve ===");
+  {
+    const { window, calls, errors } = boot({ withPO: true });
+    window.PO.renderPage();
+    await wait(120);
+    window.PO.openApprove("PO-20261212-01");
+    const dateEl = window.document.getElementById("poApprDate");
+    ok("kolom tanggal kirim ada saat approve", !!dateEl);
+    ok("tanggal default = hari ini", !!dateEl && /^\d{4}-\d{2}-\d{2}$/.test(dateEl.value), dateEl && dateEl.value);
+    ok("input qty approve ada", !!window.document.getElementById("poAppr_2"));
+    const before = calls.filter(c => c === "poapprove").length;
+    window.PO.submitApprove("PO-20261212-01");
+    await wait(120);
+    ok("approve mengirim poapprove", calls.filter(c => c === "poapprove").length === before + 1);
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
+  console.log("\n" + (fail ? "ADA YANG GAGAL" : "SEMUA LULUS") + ": " + pass + " lulus, " + fail + " gagal");
+  process.exit(fail ? 1 : 0);
+})();

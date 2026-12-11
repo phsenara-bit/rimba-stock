@@ -1,0 +1,228 @@
+// Harness uji logika PO dengan mock Google Apps Script (in-memory sheet).
+const fs = require("fs");
+
+function makeSheet(name, rows) {
+  const data = rows ? rows.map(r => r.slice()) : [];
+  const sheet = {
+    name,
+    data,
+    getName: () => name,
+    getLastRow: () => data.length,
+    getLastColumn: () => data.reduce((m, r) => Math.max(m, r.length), 0),
+    appendRow(r) { data.push(r.slice()); },
+    setFrozenRows() { return sheet; },
+    getRange(row, col, nr, nc) {
+      nr = nr || 1; nc = nc || 1;
+      const rng = {
+        getValues() {
+          const out = [];
+          for (let r = 0; r < nr; r++) {
+            const line = [];
+            for (let c = 0; c < nc; c++) {
+              line.push((data[row - 1 + r] || [])[col - 1 + c] !== undefined ? data[row - 1 + r][col - 1 + c] : "");
+            }
+            out.push(line);
+          }
+          return out;
+        },
+        setValues(vals) {
+          for (let r = 0; r < vals.length; r++) {
+            while (data.length < row + r) data.push([]);
+            for (let c = 0; c < vals[r].length; c++) {
+              data[row - 1 + r][col - 1 + c] = vals[r][c];
+            }
+          }
+          return rng;
+        },
+        setValue(v) { return rng.setValues([[v]]); },
+        getValue() { return rng.getValues()[0][0]; },
+        setFontWeight() { return rng; },
+        setBackground() { return rng; },
+        setFontColor() { return rng; },
+        setHorizontalAlignment() { return rng; },
+        setWrap() { return rng; },
+        setNumberFormat() { return rng; },
+        setFontSize() { return rng; },
+        setFontFamily() { return rng; }
+      };
+      return rng;
+    }
+  };
+  return sheet;
+}
+
+const monthly = makeSheet("Des 2026", [
+  ["", "", "", ""],
+  ["", "", "", ""],
+  ["", "", "", ""],
+  ["Cabai Rawit", 10, "", 25000],
+  ["Bawang Merah", 5, "", 30000],
+  ["Tomat", 0, "", 12000]
+]);
+
+const sheets = [];
+const ss = {
+  getSheetByName(n) { return sheets.find(s => s.getName() === n) || null; },
+  insertSheet(n) { const s = makeSheet(n, []); sheets.push(s); return s; },
+  getSheets() { return sheets.concat([monthly]); }
+};
+
+global.SpreadsheetApp = { getActiveSpreadsheet: () => ss };
+global.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) };
+global.ContentService = { MimeType: { JSON: "json" }, createTextOutput: t => ({ setMimeType: () => t }) };
+global.Utilities = {
+  formatDate(d, tz, fmt) {
+    const p = n => String(n).padStart(2, "0");
+    const y = d.getFullYear(), m = p(d.getMonth() + 1), dd = p(d.getDate());
+    const hh = p(d.getHours()), mi = p(d.getMinutes()), se = p(d.getSeconds());
+    if (fmt === "yyyyMMdd") return "" + y + m + dd;
+    if (fmt === "yyyy-MM-dd") return y + "-" + m + "-" + dd;
+    return y + "-" + m + "-" + dd + " " + hh + ":" + mi + ":" + se;
+  }
+};
+
+function toTitleCase(s) {
+  return String(s || "").toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+}
+function createJsonResponse(d) { return d; }
+function _g2IsPrivileged(role) { return role === "admin" || role === "superadmin" || role === "owner"; }
+function getOrCreateMonthlySheet() { return monthly; }
+function updateMonthlyMatrixCell(ss, data) {
+  const day = parseInt(data.date.split("-")[2], 10);
+  const col = data.type === "OUT" || data.type === "SPOIL" ? 2 * day + 4 : 2 * day + 3;
+  const name = String(data.itemName).toLowerCase();
+  for (let i = 3; i < monthly.data.length; i++) {
+    if (String(monthly.data[i][0]).toLowerCase() === name) {
+      const cur = parseFloat(monthly.data[i][col - 1]) || 0;
+      monthly.data[i][col - 1] = cur + data.qty;
+      return;
+    }
+  }
+  throw new Error("item not found in monthly: " + data.itemName);
+}
+
+const path = require("path");
+const poCode = fs.readFileSync(path.join(__dirname, "..", "build", "po-section.gs"), "utf8");
+global.SHEET_LOG_NAME = "MUTASI_APP";
+eval(poCode);
+
+const staff = { username: "chef", name: "Chef Rina", role: "staff", divisions: ["KITCHEN", "LAINNYA"] };
+const admin = { username: "ragil", name: "Ragil", role: "admin", divisions: ["KITCHEN", "BAR", "PASTRY", "LAINNYA"] };
+
+function todayIso() {
+  const p = n => String(n).padStart(2, "0");
+  const d = new Date();
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+
+function assert(cond, msg) {
+  if (!cond) { console.error("GAGAL: " + msg); process.exitCode = 1; }
+  else console.log("ok   " + msg);
+}
+
+// 1. staff bikin PO 2 barang
+let r = _poCreate_(ss, {
+  items: [
+    { name: "cabai rawit", qty: 2, unit: "kg", division: "KITCHEN" },
+    { name: "bawang merah", qty: "3", unit: "kg", division: "KITCHEN" }
+  ],
+  requestedDate: "2026-12-11",
+  notes: "buat weekend"
+}, staff);
+assert(r.success, "createpo sukses: " + r.message);
+assert(/^PO-\d{8}-01$/.test(r.poId), "format PO ID: " + r.poId);
+const firstPoId = r.poId;
+
+// 1b. tanggal kirim dari staf diabaikan (hanya admin saat approve)
+let lAwal = _poList_(ss, {}, admin);
+assert(lAwal.pos[0].requestedDate === "", "tanggal kirim dari staf tidak disimpan: '" + lAwal.pos[0].requestedDate + "'");
+
+// 1c. kiriman identik dobel (tap dua kali) tidak bikin PO kedua
+let dup = _poCreate_(ss, {
+  items: [
+    { name: "cabai rawit", qty: 2, unit: "kg", division: "KITCHEN" },
+    { name: "bawang merah", qty: "3", unit: "kg", division: "KITCHEN" }
+  ]
+}, staff);
+assert(dup.success && dup.duplicate === true, "kiriman dobel dikenali: " + dup.message);
+assert(dup.poId === firstPoId, "kiriman dobel menunjuk PO yang sama: " + dup.poId);
+assert(_poList_(ss, {}, admin).pos.length === 1, "tetap 1 PO setelah dobel tap");
+
+// 2. staff lain tidak boleh PO divisi bukan haknya
+r = _poCreate_(ss, { items: [{ name: "Kopi", qty: 1, unit: "kg", division: "BAR" }] }, staff);
+assert(!r.success, "staff KITCHEN ditolak buat PO BAR");
+
+// 3. list admin & staff
+let l = _poList_(ss, {}, admin);
+assert(l.success && l.pos.length === 1, "admin melihat 1 PO");
+assert(l.pos[0].status === "PENDING", "status PENDING");
+assert(l.pos[0].lines.length === 2, "2 baris PO");
+assert(l.pos[0].lines[0].item === "Cabai Rawit", "nama barang Title Case: " + l.pos[0].lines[0].item);
+
+let ls = _poList_(ss, {}, staff);
+assert(ls.pos.length === 1, "staff melihat PO divisinya");
+let lb = _poList_(ss, {}, { username: "barista", name: "Doni", role: "staff", divisions: ["BAR", "LAINNYA"] });
+assert(lb.pos.length === 0, "staff BAR tidak melihat PO KITCHEN");
+
+// 4. approve dengan qty diubah (baris 1 jadi 1.5)
+const row1 = l.pos[0].lines[0].row, row2 = l.pos[0].lines[1].row;
+r = _poApprove_(ss, { poId: r.poId || l.pos[0].poId, lines: [{ row: row1, qtyApproved: 1.5 }], requestedDate: todayIso() }, admin);
+assert(r.success, "approve sukses: " + r.message);
+l = _poList_(ss, {}, admin);
+assert(l.pos[0].status === "APPROVED", "status APPROVED");
+assert(Number(l.pos[0].lines[0].qtyApproved) === 1.5, "qty disetujui 1.5");
+assert(l.pos[0].requestedDate === todayIso(), "tanggal kirim tersimpan: " + l.pos[0].requestedDate);
+
+// 5. staff tidak boleh approve
+r = _poApprove_(ss, { poId: l.pos[0].poId, lines: [] }, staff);
+assert(!r.success, "staff tidak boleh approve");
+
+// 6. kirim ke supplier
+r = _poSent_(ss, { poId: l.pos[0].poId, groups: [{ supplier: "Pasar BSD", wa: "08123456789", rows: [row1, row2] }] }, admin);
+assert(r.success, "posent sukses: " + r.message);
+l = _poList_(ss, {}, admin);
+assert(l.pos[0].status === "SENT", "status SENT");
+assert(l.pos[0].lines[0].supplier === "Pasar BSD", "supplier tersimpan");
+assert(l.suppliers.some(s => s.item === "Cabai Rawit" && s.supplier === "Pasar BSD"), "mapping supplier tersimpan otomatis");
+
+// 7. terima barang → stok masuk
+const before = monthly.data[3][2 * new Date().getDate() + 2] || 0;
+r = _poReceive_(ss, { poId: l.pos[0].poId, rows: [row1, row2] }, admin);
+assert(r.success, "poreceive sukses: " + r.message);
+l = _poList_(ss, {}, admin);
+assert(l.pos[0].status === "RECEIVED", "status RECEIVED");
+const after = monthly.data[3][2 * new Date().getDate() + 2] || 0;
+assert(after === before + 1.5, "stok bulanan Cabai Rawit naik 1.5 (" + before + " -> " + after + ")");
+const log = ss.getSheetByName("MUTASI_APP");
+assert(log && log.data.length === 3, "MUTASI_APP berisi 2 baris IN");
+assert(log.data[1][7] === "IN" && Number(log.data[1][8]) === 1.5, "baris IN qty 1.5");
+
+// 8. batal
+const p2 = _poCreate_(ss, { items: [{ name: "tomat", qty: 1, unit: "kg", division: "KITCHEN" }] }, staff);
+r = _poCancel_(ss, { poId: p2.poId }, staff);
+assert(r.success, "staff batal PO sendiri (PENDING)");
+l = _poList_(ss, {}, admin);
+const cancelled = l.pos.find(p => p.poId === p2.poId);
+assert(cancelled && cancelled.status === "CANCELLED", "status CANCELLED");
+
+// 9. template
+r = _poSaveTemplate_(ss, { template: "Halo\n{items}\nKirim {tanggal_kirim}" });
+assert(r.success, "simpan template");
+assert(_poReadSettings_(ss).template.indexOf("Halo") === 0, "template terbaca");
+
+// 10. approve tanpa tanggal ditolak (tanggal wajib diisi admin)
+const p3 = _poCreate_(ss, { items: [{ name: "gula", qty: 1, unit: "kg", division: "KITCHEN" }] }, staff);
+r = _poApprove_(ss, { poId: p3.poId, lines: [] }, admin);
+assert(!r.success && /tanggal/i.test(r.message), "approve tanpa tanggal ditolak: " + r.message);
+
+// 11. hitung PO untuk badge: staf buat 1 PO baru → pending bertambah
+const c1 = _poCount_(ss, admin);
+assert(c1.success, "pocount sukses");
+const pendingSebelum = c1.pending;
+const p4 = _poCreate_(ss, { items: [{ name: "telur", qty: 12, unit: "pcs", division: "KITCHEN" }] }, staff);
+const c2 = _poCount_(ss, admin);
+assert(c2.pending === pendingSebelum + 1, "pending PO naik 1 (" + pendingSebelum + " -> " + c2.pending + ")");
+const cStaff = _poCount_(ss, staff);
+assert(cStaff.pending >= 1, "staf melihat PO divisinya: " + cStaff.pending);
+
+console.log(process.exitCode ? "\nADA YANG GAGAL" : "\nSEMUA TES PO LULUS");

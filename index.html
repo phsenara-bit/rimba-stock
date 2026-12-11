@@ -1673,6 +1673,11 @@ netlify-drawer {
         <span class="nav-icon">🏠</span>
         <span>Beranda</span>
       </button>
+      <button class="nav-item" data-page="po" id="navItemPo" onclick="App.navigateTo('po')" style="position:relative;">
+        <span class="nav-icon">📋</span>
+        <span>PO</span>
+        <span class="nav-badge" id="poBadge" style="display:none;">0</span>
+      </button>
       <button class="nav-item" data-page="items" onclick="App.navigateTo('items')">
         <span class="nav-icon">📦</span>
         <span>Barang</span>
@@ -1684,10 +1689,6 @@ netlify-drawer {
       <button class="nav-item" data-page="history" onclick="App.navigateTo('history')">
         <span class="nav-icon">🕒</span>
         <span>Riwayat</span>
-      </button>
-      <button class="nav-item" data-page="po" id="navItemPo" onclick="App.navigateTo('po')">
-        <span class="nav-icon">📋</span>
-        <span>PO</span>
       </button>
       <button class="nav-item" data-page="alerts" onclick="App.navigateTo('alerts')" style="position:relative;">
         <span class="nav-icon">⚠️</span>
@@ -12866,6 +12867,9 @@ const App = (() => {
     container.innerHTML = `
       <div class="profile-bar"></div>
 
+      <!-- 📋 Shortcut Purchase Order (priority) -->
+      <div id="poPriorityCard"></div>
+
       ${canViewMoney ? `
       <!-- 💰 RINGKASAN FINANSIAL STOK RIMBA ALAM (HANYA DITAMPILKAN UNTUK ADMIN) -->
       <div class="card" style="margin-bottom: 12px; background: linear-gradient(135deg, #1b5e20, #2e7d32); color: white; border: none; box-shadow: 0 4px 12px rgba(27,94,32,0.25);">
@@ -12950,6 +12954,8 @@ const App = (() => {
     `;
 
     renderProfileBar();
+    // 📋 PO priority: badge + kartu ringkasan di beranda (dimodul PO sendiri)
+    if (window.PO && typeof PO.refreshBadge === "function") PO.refreshBadge();
   }
 
   // ── ITEMS LIST ────────────────────────────────────────────────────
@@ -17201,7 +17207,9 @@ if (typeof document !== "undefined") {
     approveRows: [],
     sendPO: null,
     sendGroups: [],
-    receiveGroups: []
+    receiveGroups: [],
+    counts: { pending: 0, approved: 0, sent: 0 },
+    submitting: false
   };
 
   var STATUS_LABEL = {
@@ -17255,16 +17263,119 @@ if (typeof document !== "undefined") {
         if (s && s.token && !body.authToken) body.authToken = s.token;
       }
     } catch (e) {}
+    // GAS bisa lambat di jaringan HP; tanpa batas waktu tombol bisa nyangkut
+    // "mengirim…" selamanya. Abort setelah 25 detik → user boleh coba lagi.
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 25000) : null;
     return fetch(url, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: ctrl ? ctrl.signal : undefined
     }).then(function (r) { return r.json(); })
-      .catch(function () { return { success: false, message: "Gagal menghubungi server." }; });
+      .catch(function () { return { success: false, message: "Gagal / lambat menghubungi server. Cek daftar dulu sebelum kirim ulang." }; })
+      .then(function (res) { if (timer) clearTimeout(timer); return res; });
   }
 
   function toast(msg, type) {
     if (window.App && App.showToast) App.showToast(msg, type || "info");
+  }
+
+  /* ── tampilan mobile (keyboard, target sentuh, badge) ───────────── */
+
+  var STYLE_ID = "poStyles";
+  function injectStyle() {
+    if (document.getElementById(STYLE_ID)) return;
+    var st = document.createElement("style");
+    st.id = STYLE_ID;
+    st.textContent = [
+      "#poDialog .po-sheet{display:flex;flex-direction:column;max-height:100%;padding:12px 16px calc(16px + env(safe-area-inset-bottom));}",
+      "#poDialog .po-head{flex:0 0 auto;}",
+      "#poDialog .po-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:10px;}",
+      "#poDialog .po-search{position:sticky;top:0;z-index:2;background:var(--surface);padding-bottom:6px;}",
+      "#poDialog .po-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--outline-variant);}",
+      "#poDialog .po-itemname{font-size:.82rem;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}",
+      "#poDialog .po-qty{width:78px;height:44px;flex:0 0 auto;font-size:16px;padding:0 10px;border:1px solid var(--outline-variant);border-radius:10px;text-align:right;background:var(--surface);color:inherit;}",
+      "#poDialog .po-add{width:48px;height:44px;flex:0 0 auto;border:none;border-radius:10px;background:var(--primary);color:#fff;font-size:1.3rem;line-height:1;font-weight:700;cursor:pointer;}",
+      "#poDialog .po-add:active{transform:scale(.96);}",
+      "#poDialog input,#poDialog select{font-size:16px;}",
+      "#poDialog .po-date{height:46px;}"
+    ].join("\n");
+    document.head.appendChild(st);
+  }
+
+  /* Saat keyboard HP terbuka, bottom sheet dipersempit ke area yang masih
+     kelihatan supaya daftar barang muncul di ATAS keyboard, bukan di baliknya. */
+  function placeOverlay() {
+    var d = document.getElementById("poDialog");
+    if (!d || !d.classList.contains("show")) return;
+    var vv = window.visualViewport;
+    if (!vv) return;
+    var covered = Math.round(window.innerHeight - vv.height - vv.offsetTop);
+    if (covered > 80) {
+      d.style.top = Math.round(vv.offsetTop) + "px";
+      d.style.height = Math.round(vv.height) + "px";
+      d.style.bottom = "auto";
+    } else {
+      d.style.top = "";
+      d.style.height = "";
+      d.style.bottom = "";
+    }
+  }
+
+  function watchViewport() {
+    if (!window.visualViewport || window.__poVvWatched) return;
+    window.__poVvWatched = true;
+    window.visualViewport.addEventListener("resize", placeOverlay);
+    window.visualViewport.addEventListener("scroll", placeOverlay);
+  }
+
+  function setBadge(n) {
+    var b = document.getElementById("poBadge");
+    if (!b) return;
+    if (n > 0) { b.style.display = "block"; b.textContent = n > 9 ? "9+" : String(n); }
+    else b.style.display = "none";
+  }
+
+  function myCount(c) {
+    c = c || {};
+    return isAdmin() ? (c.pending || 0) : ((c.pending || 0) + (c.approved || 0));
+  }
+
+  function paintCard() {
+    var host = document.getElementById("poPriorityCard");
+    if (!host) return;
+    var n = myCount(S.counts);
+    var sub = isAdmin()
+      ? (n ? n + " PO menunggu persetujuan" : "Tidak ada PO menunggu")
+      : (n ? n + " PO kamu sedang diproses" : "Belum ada PO berjalan");
+    var right = n
+      ? '<span style="min-width:26px;height:26px;line-height:26px;text-align:center;padding:0 8px;border-radius:13px;background:#fff;color:#b45309;font-weight:800;font-size:.82rem;">' + n + '</span>'
+      : '<span style="font-size:1.1rem;opacity:.85;">›</span>';
+    host.innerHTML =
+      '<div class="card" style="margin-bottom:12px;cursor:pointer;border:none;color:#fff;background:linear-gradient(135deg,#b45309,#d97706);box-shadow:0 3px 10px rgba(180,83,9,.28);" onclick="App.navigateTo(\'po\')">' +
+        '<div class="card-body" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;">' +
+          '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
+            '<span style="font-size:1.4rem;">📋</span>' +
+            '<div style="min-width:0;">' +
+              '<strong style="font-size:.88rem;display:block;">Purchase Order</strong>' +
+              '<span style="font-size:.74rem;opacity:.95;">' + esc(sub) + '</span>' +
+            '</div>' +
+          '</div>' + right +
+        '</div>' +
+      '</div>';
+  }
+
+  function refreshBadge() {
+    if (!user()) { setBadge(0); paintCard(); return Promise.resolve(0); }
+    return api("pocount").then(function (res) {
+      if (!res || !res.success) return 0;
+      S.counts = { pending: res.pending || 0, approved: res.approved || 0, sent: res.sent || 0 };
+      var n = myCount(S.counts);
+      setBadge(n);
+      paintCard();
+      return n;
+    });
   }
 
   function user() {
@@ -17313,7 +17424,9 @@ if (typeof document !== "undefined") {
 
   /* ── dialog helpers ─────────────────────────────────────────────── */
 
-  function dialog(html) {
+  function dialog(html, opts) {
+    injectStyle();
+    watchViewport();
     var d = document.getElementById("poDialog");
     if (!d) {
       d = document.createElement("div");
@@ -17323,13 +17436,23 @@ if (typeof document !== "undefined") {
       d.setAttribute("aria-modal", "true");
       document.body.appendChild(d);
     }
-    d.innerHTML = '<div class="dialog-sheet" style="max-height:88vh;overflow-y:auto;">' + html + '</div>';
+    var fill = !!(opts && opts.fill);
+    d.innerHTML = '<div class="dialog-sheet' + (fill ? " po-sheet" : "") + '"' +
+      (fill ? '' : ' style="max-height:88vh;overflow-y:auto;"') + '>' + html + '</div>';
     d.classList.add("show");
+    placeOverlay();
+    setTimeout(placeOverlay, 150);
   }
 
   function closeDialog() {
     var d = document.getElementById("poDialog");
-    if (d) { d.classList.remove("show"); d.innerHTML = ""; }
+    if (d) {
+      d.classList.remove("show");
+      d.innerHTML = "";
+      d.style.top = "";
+      d.style.height = "";
+      d.style.bottom = "";
+    }
   }
 
   /* ── page ───────────────────────────────────────────────────────── */
@@ -17350,6 +17473,8 @@ if (typeof document !== "undefined") {
       (isAdmin() ? adminFilterBar() : '') +
       '<div id="poList"><div style="text-align:center;padding:24px;color:var(--on-surface-variant);font-size:.82rem;">Memuat PO…</div></div>' +
       (isAdmin() ? '<div style="margin-top:16px;text-align:center;"><button type="button" class="btn btn-outline" style="font-size:.74rem;" onclick="PO.openTemplate()">✏️ Template Pesan WA</button></div>' : '');
+
+    refreshBadge();
 
     load().then(function (res) {
       var box = document.getElementById("poList");
@@ -17443,30 +17568,35 @@ if (typeof document !== "undefined") {
     if (!u) return;
     var divs = (u.divisions || []).slice();
     S.cart = [];
+    S.submitting = false;
     S.division = divs[0] || "KITCHEN";
 
     dialog(
-      '<div class="dialog-handle"></div>' +
-      '<div class="dialog-title">Buat PO</div>' +
-      '<div class="dialog-body" style="display:flex;flex-direction:column;gap:10px;">' +
+      '<div class="po-head">' +
+        '<div class="dialog-handle"></div>' +
+        '<div class="dialog-title">Buat PO</div>' +
+      '</div>' +
+      '<div class="po-body">' +
         (divs.length > 1
           ? '<label style="font-size:.74rem;font-weight:700;">Divisi</label>' +
             '<select id="poDivSelect" class="form-input" onchange="PO.changeDivision(this.value)">' +
               divs.map(function (d) { return '<option value="' + esc(d) + '">' + esc(d) + '</option>'; }).join("") +
             '</select>'
           : '') +
-        '<input id="poItemSearch" class="form-input" placeholder="Cari barang…" oninput="PO.searchItems(this.value)">' +
-        '<div id="poItemList" style="max-height:34vh;overflow-y:auto;border:1px solid var(--outline-variant);border-radius:10px;"></div>' +
+        '<div class="po-search">' +
+          '<input id="poItemSearch" class="form-input" placeholder="🔍 Cari barang…" oninput="PO.searchItems(this.value)" autocomplete="off">' +
+        '</div>' +
+        '<div id="poItemList" style="border:1px solid var(--outline-variant);border-radius:10px;"></div>' +
         '<div style="font-size:.74rem;font-weight:800;margin-top:2px;">Keranjang</div>' +
         '<div id="poCart" style="font-size:.8rem;"></div>' +
-        '<label style="font-size:.74rem;font-weight:700;">Tanggal kirim diminta (opsional)</label>' +
-        '<input id="poReqDate" type="date" class="form-input" min="' + todayIso() + '">' +
         '<input id="poNotes" class="form-input" placeholder="Catatan (opsional)" maxlength="300">' +
+        '<div style="font-size:.68rem;color:var(--on-surface-variant);line-height:1.4;">Tanggal kirim diatur admin saat menyetujui PO.</div>' +
       '</div>' +
       '<div class="dialog-actions">' +
         '<button class="btn btn-outline" onclick="PO.closeDialog()">Batal</button>' +
-        '<button class="btn btn-primary" onclick="PO.submitCreate()">Kirim PO</button>' +
-      '</div>'
+        '<button class="btn btn-primary" id="poSubmitBtn" onclick="PO.submitCreate()">Kirim PO</button>' +
+      '</div>',
+      { fill: true }
     );
     renderItemPicker("");
     renderCart();
@@ -17497,15 +17627,35 @@ if (typeof document !== "undefined") {
     S.pickerItems = items;
     box.innerHTML = items.slice(0, 60).map(function (it, i) {
       var low = Number(it.stock) <= 0;
-      return '<div style="display:flex;align-items:center;gap:6px;padding:7px 9px;border-bottom:1px solid var(--outline-variant);">' +
+      return '<div class="po-item">' +
         '<div style="flex:1;min-width:0;">' +
-          '<div style="font-size:.78rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(it.name) + '</div>' +
-          '<div style="font-size:.66rem;color:' + (low ? '#b91c1c' : 'var(--on-surface-variant)') + ';' + (low ? 'font-weight:700;' : '') + '">stok: ' + fmtQty(it.stock) + ' ' + esc(it.unit) + '</div>' +
+          '<div class="po-itemname">' + esc(it.name) + '</div>' +
+          '<div style="font-size:.68rem;color:' + (low ? '#b91c1c' : 'var(--on-surface-variant)') + ';' + (low ? 'font-weight:700;' : '') + '">stok: ' + fmtQty(it.stock) + ' ' + esc(it.unit) + '</div>' +
         '</div>' +
-        '<input id="poItemQty_' + i + '" type="number" inputmode="decimal" min="0" step="any" placeholder="qty" style="width:62px;padding:5px 6px;border:1px solid var(--outline-variant);border-radius:8px;font-size:.78rem;text-align:right;">' +
-        '<button type="button" onclick="PO.addToCart(' + i + ')" style="border:none;background:var(--primary);color:#fff;border-radius:8px;width:30px;height:30px;font-size:1rem;cursor:pointer;">+</button>' +
+        '<input id="poItemQty_' + i + '" class="po-qty" type="number" inputmode="decimal" min="0" step="any" placeholder="qty" onfocus="PO.scrollPickerRow(' + i + ')" autocomplete="off">' +
+        '<button type="button" class="po-add" aria-label="Tambah" onclick="PO.addToCart(' + i + ')">＋</button>' +
       '</div>';
     }).join("");
+  }
+
+  /* Saat keyboard menutupi daftar, geser baris yang sedang diisi ke tengah
+     area yang masih kelihatan. Tanpa ini pilihan nyempil di bawah keyboard. */
+  function scrollPickerRow(i) {
+    setTimeout(function () {
+      var el = document.getElementById("poItemQty_" + i);
+      if (!el) return;
+      var sheet = document.querySelector("#poDialog .po-sheet");
+      var host = document.querySelector("#poDialog .po-body");
+      var box = sheet ? sheet.getBoundingClientRect() : null;
+      var r = el.getBoundingClientRect();
+      if (!box || !r.width) return;
+      var mid = box.top + box.height / 2;
+      var delta = (r.top + r.height / 2) - mid;
+      if (Math.abs(delta) < 4) return;
+      if (host) host.scrollTop += delta;
+      else window.scrollBy(0, delta);
+      placeOverlay();
+    }, 220);
   }
 
   function searchItems(q) {
@@ -17530,8 +17680,13 @@ if (typeof document !== "undefined") {
     }
     if (existing) existing.qty += qty;
     else S.cart.push({ name: it.name, unit: it.unit || "-", division: S.division, qty: qty });
-    if (input) input.value = "";
+    if (input) {
+      input.value = "";
+      // Keyboard dibiarkan tetap terbuka supaya staf bisa lanjut tambah barang.
+      setTimeout(function () { try { input.focus(); } catch (e) {} placeOverlay(); }, 60);
+    }
     renderCart();
+    placeOverlay();
   }
 
   function removeFromCart(i) {
@@ -17558,15 +17713,24 @@ if (typeof document !== "undefined") {
   }
 
   function submitCreate() {
+    if (S.submitting) return;                      // cegah PO dobel dari tap kedua
     if (!S.cart.length) { toast("Keranjang masih kosong.", "warning"); return; }
-    var reqDate = (document.getElementById("poReqDate") || {}).value || "";
     var notes = (document.getElementById("poNotes") || {}).value || "";
-    api("createpo", { items: S.cart, requestedDate: reqDate, notes: notes }).then(function (res) {
+    var btn = document.getElementById("poSubmitBtn");
+    var label = btn ? btn.textContent : "";
+    S.submitting = true;
+    if (btn) { btn.disabled = true; btn.style.opacity = ".6"; btn.textContent = "Mengirim…"; }
+
+    api("createpo", { items: S.cart, notes: notes }).then(function (res) {
+      S.submitting = false;
+      if (btn) { btn.disabled = false; btn.style.opacity = ""; btn.textContent = label; }
       if (!res || !res.success) { toast((res && res.message) || "Gagal membuat PO.", "error"); return; }
       toast(res.message, "success");
+      S.cart = [];
       closeDialog();
       S.filter = "PENDING";
       renderPage();
+      refreshBadge();
     });
   }
 
@@ -17590,8 +17754,9 @@ if (typeof document !== "undefined") {
             '<input id="poAppr_' + l.row + '" type="number" inputmode="decimal" min="0" step="any" value="' + l.qty + '" style="width:76px;padding:6px;border:1px solid var(--outline-variant);border-radius:8px;text-align:right;font-size:.8rem;">' +
           '</div>';
         }).join("") +
-        '<label style="font-size:.74rem;font-weight:700;margin-top:4px;">Tanggal kirim diminta</label>' +
-        '<input id="poApprDate" type="date" class="form-input" value="' + esc(p.requestedDate || "") + '">' +
+        '<label style="font-size:.74rem;font-weight:700;margin-top:4px;">Tanggal kirim <span style="color:#b91c1c;">*</span></label>' +
+        '<div style="font-size:.68rem;color:var(--on-surface-variant);margin-bottom:4px;">Tanggal ini yang dikirim ke supplier. Diisi admin, bukan staf.</div>' +
+        '<input id="poApprDate" class="form-input po-date" type="date" min="' + todayIso() + '" value="' + esc(p.requestedDate || todayIso()) + '">' +
       '</div>' +
       '<div class="dialog-actions">' +
         '<button class="btn btn-outline" onclick="PO.closeDialog()">Batal</button>' +
@@ -17601,17 +17766,20 @@ if (typeof document !== "undefined") {
   }
 
   function submitApprove(poId) {
+    var reqDate = (document.getElementById("poApprDate") || {}).value || "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(reqDate)) { toast("Isi tanggal kirim dulu.", "warning"); return; }
+    if (reqDate < todayIso()) { toast("Tanggal kirim tidak boleh sebelum hari ini.", "warning"); return; }
     var lines = (S.approveRows || []).map(function (l) {
       var inp = document.getElementById("poAppr_" + l.row);
       return { row: l.row, qtyApproved: inp ? inp.value : l.qty };
     });
-    var reqDate = (document.getElementById("poApprDate") || {}).value || "";
     api("poapprove", { poId: poId, lines: lines, requestedDate: reqDate }).then(function (res) {
       if (!res || !res.success) { toast((res && res.message) || "Gagal menyetujui.", "error"); return; }
       toast(res.message, "success");
       closeDialog();
       S.filter = "APPROVED";
       renderPage();
+      refreshBadge();
     });
   }
 
@@ -17737,6 +17905,7 @@ if (typeof document !== "undefined") {
       closeDialog();
       S.filter = "APPROVED";
       renderPage();
+      refreshBadge();
     });
   }
 
@@ -17793,6 +17962,7 @@ if (typeof document !== "undefined") {
       closeDialog();
       S.filter = "SENT";
       renderPage();
+      refreshBadge();
     });
   }
 
@@ -17816,6 +17986,7 @@ if (typeof document !== "undefined") {
       toast(res.message, "success");
       closeDialog();
       renderPage();
+      refreshBadge();
     });
   }
 
@@ -17870,7 +18041,9 @@ if (typeof document !== "undefined") {
     doCancel: doCancel,
     openTemplate: openTemplate,
     submitTemplate: submitTemplate,
-    closeDialog: closeDialog
+    closeDialog: closeDialog,
+    scrollPickerRow: scrollPickerRow,
+    refreshBadge: refreshBadge
   };
 })();
 </script>
