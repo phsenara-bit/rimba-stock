@@ -14074,6 +14074,11 @@ const App = (() => {
       detailDesc = `Diubah oleh <strong>${esc(txn.staff || "Admin")}</strong><br><span style="color:#d84315; font-size:.76rem; font-weight:700;">✏️ ${esc(cleanNotes || "Perubahan info barang")}</span>`;
     } else if (isSpoil) {
       detailDesc = `${esc(txn.staff)} · <span style="color:#d32f2f; font-weight:700;">[${esc(txn.spoilReason || 'Rusak/Basi')}]</span> ${esc(txn.notes && !txn.notes.startsWith('[SPOIL') ? txn.notes : '')}`;
+    } else if (/^Penerimaan PO-/i.test(String(txn.notes || ""))) {
+      const roleName = staffRoleLabel(txn.staff);
+      detailDesc = `Diterima oleh <strong>${esc(txn.staff || "Admin")}</strong>` +
+        (roleName ? ` <span style="color:var(--on-surface-variant);">(${roleName})</span>` : "") +
+        ` · <span style="color:var(--on-surface-variant);">${esc(txn.notes)}</span>`;
     } else {
       detailDesc = `${esc(txn.staff)} · ${esc(txn.notes)}`;
     }
@@ -15345,6 +15350,24 @@ const App = (() => {
     if (d === "PASTRY") return "Pastry";
     if (d === "LAINNYA") return "Lain-Lain";
     return "Kitchen";
+  }
+
+  function staffRoleLabel(name) {
+    try {
+      if (typeof AuthService === "undefined" || typeof AuthService.getAllUsers !== "function") return "";
+      const key = String(name || "").trim().toLowerCase();
+      if (!key) return "";
+      const u = (AuthService.getAllUsers() || []).find(x =>
+        String(x.name || "").trim().toLowerCase() === key ||
+        String(x.username || "").trim().toLowerCase() === key);
+      if (!u) return "";
+      const r = String(u.role || "").toLowerCase();
+      if (r === "owner") return "Owner";
+      if (r === "superadmin") return "Super Admin";
+      if (r === "admin") return "Admin";
+      if (r === "staff") return "Staf";
+      return "";
+    } catch (e) { return ""; }
   }
 
   function getDivisionBadge(division) {
@@ -17522,13 +17545,12 @@ if (typeof document !== "undefined") {
     if (!user()) return;
 
     el.innerHTML =
-      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px;">' +
-        '<div>' +
-          '<div style="font-weight:800;font-size:1.05rem;">📋 Purchase Order</div>' +
-          '<div style="font-size:.75rem;color:var(--on-surface-variant);">Permintaan barang ke supplier</div>' +
-        '</div>' +
-        (isAdmin() ? '' : '<button type="button" class="btn btn-primary" style="font-size:.78rem;padding:8px 14px;" onclick="PO.openCreate()">+ Buat PO</button>') +
+      '<div style="margin-bottom:12px;">' +
+        '<div style="font-weight:800;font-size:1.05rem;">📋 Purchase Order</div>' +
+        '<div style="font-size:.75rem;color:var(--on-surface-variant);">Permintaan barang ke supplier</div>' +
       '</div>' +
+      (isAdmin() ? '' :
+        '<button type="button" class="btn btn-primary" style="width:100%;padding:15px;font-size:.95rem;font-weight:800;margin-bottom:14px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;" onclick="PO.openCreate()">🧺 Buat PO Baru</button>') +
       (isAdmin() ? adminFilterBar() : '') +
       '<div id="poList"><div style="text-align:center;padding:24px;color:var(--on-surface-variant);font-size:.82rem;">Memuat PO…</div></div>' +
       (isAdmin() ? '<div style="margin-top:16px;text-align:center;"><button type="button" class="btn btn-outline" style="font-size:.74rem;" onclick="PO.openTemplate()">✏️ Template Pesan WA</button></div>' : '');
@@ -17581,31 +17603,41 @@ if (typeof document !== "undefined") {
   }
 
   function poCard(p) {
+    var admin = isAdmin();
     var lines = p.lines.map(function (l) {
       var qty = l.status === "PENDING" ? l.qty : (l.qtyApproved || l.qty);
+      // Supplier = data internal admin. Staf tidak perlu (dan tidak boleh) lihat.
+      var sup = (admin && l.supplier) ? '<span style="font-size:.66rem;color:var(--on-surface-variant);"> · ' + esc(l.supplier) + '</span>' : '';
       return '<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dashed #b9b2c6;">' +
-        '<span style="font-size:.8rem;">' + esc(l.item) +
-          (l.supplier ? '<span style="font-size:.66rem;color:var(--on-surface-variant);"> · ' + esc(l.supplier) + '</span>' : '') +
-        '</span>' +
+        '<span style="font-size:.8rem;">' + esc(l.item) + sup + '</span>' +
         '<span style="font-size:.8rem;font-weight:700;white-space:nowrap;">' + fmtQty(qty) + ' ' + esc(l.unit) + '</span>' +
       '</div>';
     }).join("");
 
     var actions = "";
-    if (isAdmin()) {
+    if (admin) {
       if (p.status === "PENDING") {
-        actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;" onclick="PO.openApprove(\'' + p.poId + '\')">Setujui</button>' +
-                  '<button class="btn btn-outline" style="font-size:.75rem;padding:7px 12px;" onclick="PO.confirmCancel(\'' + p.poId + '\')">Batalkan</button>';
+        actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;" onclick="event.stopPropagation(); PO.openApprove(\'' + p.poId + '\')">Setujui</button>' +
+                  '<button class="btn btn-outline" style="font-size:.75rem;padding:7px 12px;" onclick="event.stopPropagation(); PO.confirmCancel(\'' + p.poId + '\')">Batalkan</button>';
       } else if (p.status === "APPROVED") {
-        actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;" onclick="PO.openSend(\'' + p.poId + '\')">Kirim ke Supplier</button>';
+        actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;" onclick="event.stopPropagation(); PO.openSend(\'' + p.poId + '\')">Kirim ke Supplier</button>';
       } else if (p.status === "SENT") {
-        actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;background:#16a34a;" onclick="PO.openReceive(\'' + p.poId + '\')">Barang Datang</button>';
+        actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;background:#16a34a;" onclick="event.stopPropagation(); PO.openReceive(\'' + p.poId + '\')">Barang Datang</button>';
       }
     } else if (p.status === "PENDING") {
-      actions = '<button class="btn btn-outline" style="font-size:.75rem;padding:7px 12px;" onclick="PO.confirmCancel(\'' + p.poId + '\')">Batalkan</button>';
+      actions = '<button class="btn btn-outline" style="font-size:.75rem;padding:7px 12px;" onclick="event.stopPropagation(); PO.confirmCancel(\'' + p.poId + '\')">Batalkan</button>';
     }
 
-    return '<div class="card" style="padding:12px 14px;">' +
+    var lastBy = "";
+    var evs = p.events || [];
+    if (evs.length) {
+      var last = evs[evs.length - 1];
+      lastBy = '<div style="font-size:.7rem;color:var(--on-surface-variant);margin-top:6px;">' +
+        roleIcon(last.status) + ' ' + STATUS_LABEL[last.status] + ' oleh <strong>' + esc(last.by || "-") + '</strong>' +
+        (last.at ? ' · ' + fmtDateTime(last.at) : '') + '</div>';
+    }
+
+    return '<div class="card" style="padding:12px 14px;cursor:pointer;" onclick="PO.openDetail(\'' + p.poId + '\')">' +
       '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px;">' +
         '<div>' +
           '<div style="font-weight:800;font-size:.86rem;">' + esc(p.poId) + '</div>' +
@@ -17616,8 +17648,101 @@ if (typeof document !== "undefined") {
       '</div>' +
       lines +
       (p.notes ? '<div style="font-size:.72rem;color:var(--on-surface-variant);margin-top:6px;">📝 ' + esc(p.notes) + '</div>' : '') +
+      lastBy +
       (actions ? '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">' + actions + '</div>' : '') +
+      '<div style="font-size:.68rem;color:var(--primary);margin-top:8px;font-weight:700;">Lihat riwayat status ›</div>' +
     '</div>';
+  }
+
+  function roleIcon(status) {
+    return { PENDING: "🕐", APPROVED: "✅", SENT: "📤", RECEIVED: "📦", CANCELLED: "⛔" }[status] || "•";
+  }
+
+  function fmtDateTime(s) {
+    var raw = String(s || "").trim();
+    if (!raw) return "-";
+    // "2026-12-12 09:03:00" → "12 Des 2026 09:03"
+    var m = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/);
+    if (!m) return raw;
+    var bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    var out = parseInt(m[3], 10) + " " + (bulan[parseInt(m[2], 10) - 1] || m[2]) + " " + m[1];
+    if (m[4]) out += " " + m[4] + ":" + m[5];
+    return out;
+  }
+
+  function roleLabel(role) {
+    var r = String(role || "").toLowerCase();
+    if (r === "owner") return "Owner";
+    if (r === "superadmin") return "Super Admin";
+    if (r === "admin") return "Admin";
+    if (r === "staff") return "Staf";
+    return "";
+  }
+
+  /* ── detail PO: riwayat status dari permintaan sampai diterima ──── */
+
+  /** Catatan riwayat untuk layar detail. Nama supplier = data admin saja. */
+  function detailNote(e, admin) {
+    var note = String((e && e.note) || "");
+    if (!note) return "";
+    if (!admin && /dikirim ke/i.test(note)) return "Dikirim ke supplier";
+    return note;
+  }
+
+  function openDetail(poId) {
+    var p = findPO(poId);
+    if (!p) return;
+    var admin = isAdmin();
+    var evs = (p.events || []).slice();
+    if (!evs.length) {
+      evs = [{ at: p.date, status: p.status, by: p.requester || "-", role: "staff", note: "Belum ada catatan perubahan status." }];
+    }
+
+    var steps = evs.map(function (e) {
+      var color = STATUS_COLOR[e.status] || "#64748b";
+      var rl = roleLabel(e.role);
+      return '<div style="display:flex;gap:10px;padding:8px 0;border-bottom:1px dashed #b9b2c6;">' +
+        '<span style="font-size:1.05rem;line-height:1;">' + roleIcon(e.status) + '</span>' +
+        '<div style="flex:1;min-width:0;">' +
+          '<div style="font-size:.8rem;font-weight:800;color:' + color + ';">' + (STATUS_LABEL[e.status] || e.status) +
+            '<span style="font-weight:600;color:var(--on-surface-variant);font-size:.7rem;"> · ' + fmtDateTime(e.at) + '</span></div>' +
+          '<div style="font-size:.74rem;">oleh <strong>' + esc(e.by || "-") + '</strong>' + (rl ? ' <span style="color:var(--on-surface-variant);">(' + rl + ')</span>' : '') + '</div>' +
+          (detailNote(e, admin) ? '<div style="font-size:.7rem;color:var(--on-surface-variant);">' + esc(detailNote(e, admin)) + '</div>' : '') +
+        '</div>' +
+      '</div>';
+    }).join("");
+
+    var lines = p.lines.map(function (l) {
+      var qty = l.status === "PENDING" ? l.qty : (l.qtyApproved || l.qty);
+      var sup = (admin && l.supplier) ? ' · ' + esc(l.supplier) : '';
+      return '<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed #b9b2c6;">' +
+        '<span style="font-size:.8rem;">' + esc(l.item) + '<span style="font-size:.68rem;color:var(--on-surface-variant);">' + sup + '</span></span>' +
+        '<span style="font-size:.8rem;font-weight:700;white-space:nowrap;">' + fmtQty(qty) + ' ' + esc(l.unit) + '</span>' +
+      '</div>';
+    }).join("");
+
+    dialog(
+      '<div class="po-head">' +
+        '<div class="dialog-handle"></div>' +
+        '<div class="dialog-title">' + esc(p.poId) + '</div>' +
+        '<div style="font-size:.72rem;color:var(--on-surface-variant);">' + esc(p.division) + ' · diminta ' + esc(p.requester || "-") + ' · ' + fmtDate(p.date) + '</div>' +
+      '</div>' +
+      '<div class="po-body">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+          '<span style="font-size:.74rem;font-weight:800;">Status sekarang</span>' +
+          '<span style="font-size:.68rem;font-weight:800;color:#fff;background:' + STATUS_COLOR[p.status] + ';border-radius:999px;padding:3px 9px;">' + STATUS_LABEL[p.status] + '</span>' +
+        '</div>' +
+        (p.requestedDate ? '<div style="font-size:.72rem;color:#2563eb;">Rencana kirim: ' + fmtDate(p.requestedDate) + '</div>' : '') +
+        '<div style="margin-top:6px;">' + steps + '</div>' +
+        '<div style="font-size:.74rem;font-weight:800;margin-top:12px;">Barang</div>' +
+        lines +
+        (p.notes ? '<div style="font-size:.72rem;color:var(--on-surface-variant);margin-top:6px;">📝 ' + esc(p.notes) + '</div>' : '') +
+      '</div>' +
+      '<div class="dialog-actions">' +
+        '<button class="btn btn-outline" onclick="PO.closeDialog()">Tutup</button>' +
+      '</div>',
+      { fill: true }
+    );
   }
 
   /* ── buat PO (staff) ────────────────────────────────────────────── */
@@ -18174,6 +18299,7 @@ if (typeof document !== "undefined") {
     renderPage: renderPage,
     setFilter: setFilter,
     openCreate: openCreate,
+    openDetail: openDetail,
     openCart: openCart,
     stepCart: stepCart,
     setCartQty: setCartQty,

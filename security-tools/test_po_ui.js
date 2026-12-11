@@ -26,6 +26,18 @@ function ok(name, cond, extra) {
 const PO_ROW = ["PO-20261212-01", "2026-12-12", "KITCHEN", "Chef Rina", "Cabai Rawit", 2, 2, "kg",
   "PENDING", "", "", "", "", "2026-12-12 09:00:00"];
 
+// PO contoh lengkap: satu baris + riwayat status (PO_LOG) untuk layar detail.
+const PO_FULL = {
+  poId: "PO-20261212-01", date: "2026-12-12", division: "KITCHEN", requester: "Chef Rina",
+  requestedDate: "2026-12-14", notes: "buat weekend", status: "SENT",
+  lines: [{ row: 2, item: "Cabai Rawit", qty: 2, qtyApproved: 2, unit: "kg", status: "SENT", supplier: "Pasar BSD", wa: "628123456789" }],
+  events: [
+    { at: "2026-12-12 09:00:00", status: "PENDING", by: "Chef Rina", role: "staff", note: "Permintaan dibuat (1 barang)" },
+    { at: "2026-12-12 10:15:00", status: "APPROVED", by: "Ragil", role: "admin", note: "Disetujui 1 barang · kirim 2026-12-14" },
+    { at: "2026-12-12 10:40:00", status: "SENT", by: "Ragil", role: "admin", note: "Dikirim ke Pasar BSD" },
+  ],
+};
+
 function boot(opts) {
   const o = opts || {};
   const errors = [];
@@ -48,7 +60,7 @@ function boot(opts) {
         if (body.action === "pocount") payload = { success: true, pending: 3, approved: 1, sent: 0 };
         if (body.action === "listpo") payload = {
           success: true, pos: [], suppliers: [], settings: {},
-          ...(o.withPO ? { pos: [{ poId: "PO-20261212-01", date: "2026-12-12", division: "KITCHEN", requester: "Chef Rina", requestedDate: "", notes: "", status: "PENDING", lines: [{ row: 2, item: "Cabai Rawit", qty: 2, qtyApproved: 2, unit: "kg", status: "PENDING", supplier: "", wa: "" }] }] } : {})
+          ...(o.withPO ? { pos: [o.po || PO_FULL] } : {})
         };
         if (body.action === "createpo") payload = { success: true, poId: "PO-20261212-09", message: "PO-20261212-09 dibuat (1 barang)." };
         return { ok: true, status: 200, json: async () => payload, text: async () => "" };
@@ -60,7 +72,7 @@ function boot(opts) {
         { id: 1, name: "Cabai Rawit", division: "KITCHEN", unit: "kg", stock: 0, price: 25000 },
         { id: 2, name: "Bawang Merah", division: "KITCHEN", unit: "kg", stock: 1, price: 30000 },
       ]));
-      window.sessionStorage.setItem("rimba_alam_session", JSON.stringify({
+      window.sessionStorage.setItem("rimba_alam_session", JSON.stringify(o.session || {
         username: "ragil", name: "Ragil", role: "admin", division: "ADMIN",
         divisions: ["KITCHEN", "BAR", "PASTRY", "LAINNYA"], loginAt: new Date().toISOString(),
       }));
@@ -163,10 +175,73 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok("tidak ada error konsol", errors.length === 0, errors);
   }
 
-  // ── 4. Approve: tanggal wajib, qty admin bisa diubah ─────────────────
-  console.log("\n=== 4. Dialog approve ===");
+  // ── 4. Detail PO: riwayat status siapa & kapan ───────────────────────
+  console.log("\n=== 4. Detail PO (riwayat status) ===");
   {
-    const { window, calls, errors } = boot({ withPO: true });
+    const { window, errors } = boot({ withPO: true, po: PO_FULL });
+    window.PO.renderPage();
+    await wait(120);
+    window.PO.setFilter("ALL");            // admin default filter = PENDING
+    await wait(80);
+    const card = window.document.querySelector("#poList .card");
+    ok("kartu PO bisa diklik ke detail", !!card && card.getAttribute("onclick").indexOf("openDetail") !== -1);
+    ok("kartu admin menampilkan supplier", !!card && card.textContent.indexOf("Pasar BSD") !== -1);
+    ok("kartu merangkum status terakhir + pelakunya", !!card && /SENT|Dikirim/.test(card.textContent) && card.textContent.indexOf("Ragil") !== -1, card && card.textContent.trim());
+
+    window.PO.openDetail("PO-20261212-01");
+    const dlg = window.document.getElementById("poDialog");
+    const txt = dlg.textContent;
+    ok("detail memuat 3 langkah status", dlg.querySelectorAll(".po-body > div").length >= 3);
+    ok("detail menyebut pembuat PO", txt.indexOf("Chef Rina") !== -1);
+    ok("detail menyebut admin penyetuju", txt.indexOf("Ragil") !== -1 && txt.indexOf("(Admin)") !== -1, txt.slice(0, 200));
+    ok("detail memuat waktu perubahan", /12 Des 2026 \d{2}:\d{2}/.test(txt), txt.slice(0, 200));
+    ok("detail menyebut pengiriman ke supplier", txt.indexOf("Dikirim ke Pasar BSD") !== -1);
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
+  // ── 4b. Staf tidak melihat supplier ──────────────────────────────────
+  console.log("\n=== 4b. Supplier tidak muncul untuk staf ===");
+  {
+    const { window, errors } = boot({
+      withPO: true, po: PO_FULL,
+      session: { username: "rina", name: "Chef Rina", role: "staff", division: "KITCHEN", divisions: ["KITCHEN"], loginAt: new Date().toISOString() },
+    });
+    window.PO.renderPage();
+    await wait(120);
+    const card = window.document.querySelector("#poList .card");
+    ok("kartu staf tanpa nama supplier", !!card && card.textContent.indexOf("Pasar BSD") === -1, card && card.textContent.trim());
+    window.PO.openDetail("PO-20261212-01");
+    const txt = window.document.getElementById("poDialog").textContent;
+    ok("detail staf tanpa supplier di daftar barang", txt.indexOf("Pasar BSD") === -1);
+    ok("detail staf tetap menampilkan pelaku status", txt.indexOf("Ragil") !== -1 && txt.indexOf("(Admin)") !== -1);
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
+  // ── 4c. Tombol Buat PO besar untuk staf ──────────────────────────────
+  console.log("\n=== 4c. Tombol Buat PO besar ===");
+  {
+    const { window, errors } = boot({
+      session: { username: "rina", name: "Chef Rina", role: "staff", division: "KITCHEN", divisions: ["KITCHEN"], loginAt: new Date().toISOString() },
+    });
+    window.PO.renderPage();
+    await wait(120);
+    const btn = [...window.document.querySelectorAll("#poContent button")].find(b => /Buat PO/i.test(b.textContent));
+    ok("tombol Buat PO ada di halaman PO", !!btn);
+    ok("tombol selebar layar", !!btn && /width:\s*100%/.test(btn.getAttribute("style") || ""), btn && btn.getAttribute("style"));
+    ok("tulisan tombol besar (≥ .9rem)", !!btn && /\.9[05]rem/.test(btn.getAttribute("style") || ""));
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
+  // ── 5. Approve: tanggal wajib, qty admin bisa diubah ─────────────────
+  console.log("\n=== 5. Dialog approve ===");
+  {
+    const pendingPO = {
+      poId: "PO-20261212-01", date: "2026-12-12", division: "KITCHEN", requester: "Chef Rina",
+      requestedDate: "", notes: "", status: "PENDING",
+      lines: [{ row: 2, item: "Cabai Rawit", qty: 2, qtyApproved: 2, unit: "kg", status: "PENDING", supplier: "", wa: "" }],
+      events: [{ at: "2026-12-12 09:00:00", status: "PENDING", by: "Chef Rina", role: "staff", note: "Permintaan dibuat (1 barang)" }],
+    };
+    const { window, calls, errors } = boot({ withPO: true, po: pendingPO });
     window.PO.renderPage();
     await wait(120);
     window.PO.openApprove("PO-20261212-01");

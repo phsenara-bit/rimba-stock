@@ -3792,6 +3792,7 @@ function aiSelfTest() {
 const SHEET_PO_NAME = "PO_APP";
 const SHEET_SUPPLIER_NAME = "SUPPLIER";
 const SHEET_PO_SETTINGS_NAME = "PO_SETTING";
+const SHEET_PO_EVENT_NAME = "PO_LOG";
 
 const PO_HEADERS = [
   "PO_ID", "TANGGAL", "DIVISI", "PEMOHON", "BARANG", "QTY MINTA",
@@ -3838,6 +3839,66 @@ function _poSettingsSheet_(ss) {
     sh.getRange(2, 2).setWrap(true);
   }
   return sh;
+}
+
+/**
+ * Riwayat perubahan status PO (PO_LOG): satu baris per kejadian.
+ * Dipakai layar detail PO supaya kelihatan "dari permintaan sampai diterima,
+ * kapan, dan oleh siapa" — termasuk admin yang menyetujui/menerima.
+ */
+function _poEventSheet_(ss) {
+  let sh = ss.getSheetByName(SHEET_PO_EVENT_NAME);
+  if (!sh) {
+    sh = ss.insertSheet(SHEET_PO_EVENT_NAME);
+    sh.appendRow(["PO_ID", "WAKTU", "STATUS", "OLEH", "ROLE", "KETERANGAN"]);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, 6)
+      .setFontWeight("bold").setBackground("#0d47a1").setFontColor("#ffffff");
+  }
+  return sh;
+}
+
+function _poEvent_(ss, poId, status, user, note) {
+  try {
+    if (!poId || !status) return;
+    const sh = _poEventSheet_(ss);
+    const now = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss");
+    sh.appendRow([
+      String(poId),
+      now,
+      String(status),
+      (user && (user.name || user.username)) || "-",
+      (user && user.role) || "-",
+      String(note || "").slice(0, 200)
+    ]);
+  } catch (e) {
+    console.warn("poEvent: " + e);
+  }
+}
+
+function _poReadEvents_(ss) {
+  const sh = ss.getSheetByName(SHEET_PO_EVENT_NAME);
+  const byId = {};
+  if (!sh) return byId;
+  const last = sh.getLastRow();
+  if (last < 2) return byId;
+  const vals = sh.getRange(2, 1, last - 1, 6).getValues();
+  vals.forEach(function (r) {
+    const id = String(r[0] || "").trim();
+    if (!id) return;
+    if (!byId[id]) byId[id] = [];
+    byId[id].push({
+      at: String(r[1] instanceof Date ? Utilities.formatDate(r[1], "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss") : r[1] || ""),
+      status: String(r[2] || ""),
+      by: String(r[3] || ""),
+      role: String(r[4] || ""),
+      note: String(r[5] || "")
+    });
+  });
+  Object.keys(byId).forEach(function (id) {
+    byId[id].sort(function (a, b) { return a.at < b.at ? -1 : (a.at > b.at ? 1 : 0); });
+  });
+  return byId;
 }
 
 function _poReadSettings_(ss) {
@@ -4035,6 +4096,7 @@ function _poCreate_(ss, body, user) {
   const poId = _poNextId_(sh);
   rows.forEach(function (r) { r[0] = poId; });
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, PO_HEADERS.length).setValues(rows);
+  _poEvent_(ss, poId, "PENDING", user, "Permintaan dibuat (" + rows.length + " barang)");
   return { success: true, poId: poId, message: poId + " dibuat (" + rows.length + " barang)." };
 }
 
@@ -4080,7 +4142,11 @@ function _poList_(ss, body, user) {
     });
   }
 
-  pos.forEach(function (p) { p.status = _poAggStatus_(p.lines); });
+  const eventsById = _poReadEvents_(ss);
+  pos.forEach(function (p) {
+    p.status = _poAggStatus_(p.lines);
+    p.events = eventsById[p.poId] || [];
+  });
   pos.sort(function (a, b) {
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
     return a.poId < b.poId ? 1 : -1;
@@ -4169,6 +4235,7 @@ function _poApprove_(ss, body, user) {
   }
 
   if (!updated) return { success: false, message: "Tidak ada baris PENDING di PO ini." };
+  _poEvent_(ss, poId, "APPROVED", user, "Disetujui " + updated + " barang · kirim " + reqDate);
   return { success: true, message: poId + " disetujui (" + updated + " baris)." };
 }
 
@@ -4196,6 +4263,7 @@ function _poCancel_(ss, body, user) {
   }
 
   if (!updated) return { success: false, message: "PO ini tidak bisa dibatalkan (status sudah lanjut)." };
+  _poEvent_(ss, poId, "CANCELLED", user, "Dibatalkan (" + updated + " baris)");
   return { success: true, message: poId + " dibatalkan." };
 }
 
@@ -4248,6 +4316,11 @@ function _poSent_(ss, body, user) {
   });
 
   if (!updated) return { success: false, message: "Tidak ada baris APPROVED yang dikirim." };
+  const sentTo = groups
+    .map(function (g) { return String(g.supplier || "").trim(); })
+    .filter(function (s) { return !!s; })
+    .join(", ");
+  _poEvent_(ss, poId, "SENT", user, sentTo ? "Dikirim ke " + sentTo : "Ditandai terkirim");
   return { success: true, message: poId + " ditandai terkirim (" + updated + " baris)." };
 }
 
@@ -4359,6 +4432,7 @@ function _poReceive_(ss, body, user) {
   });
 
   if (!updated) return { success: false, message: "Tidak ada baris SENT yang bisa diterima." };
+  _poEvent_(ss, poId, "RECEIVED", user, "Barang diterima (" + updated + " barang masuk stok)");
   try { SpreadsheetApp.flush(); } catch (e) {}
   return {
     success: true,

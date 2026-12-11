@@ -172,6 +172,8 @@ assert(!r.success, "staff KITCHEN ditolak buat PO BAR");
 let l = _poList_(ss, {}, admin);
 assert(l.success && l.pos.length === 1, "admin melihat 1 PO");
 assert(l.pos[0].status === "PENDING", "status PENDING");
+assert(Array.isArray(l.pos[0].events) && l.pos[0].events.length === 1, "PO_LOG mencatat permintaan dibuat");
+assert(l.pos[0].events[0].by === "Chef Rina" && l.pos[0].events[0].role === "staff", "pembuat PO tercatat: " + JSON.stringify(l.pos[0].events[0]));
 assert(l.pos[0].lines.length === 2, "2 baris PO");
 assert(l.pos[0].lines[0].item === "Cabai Rawit", "nama barang Title Case: " + l.pos[0].lines[0].item);
 
@@ -188,6 +190,9 @@ l = _poList_(ss, {}, admin);
 assert(l.pos[0].status === "APPROVED", "status APPROVED");
 assert(Number(l.pos[0].lines[0].qtyApproved) === 1.5, "qty disetujui 1.5");
 assert(l.pos[0].requestedDate === todayIso(), "tanggal kirim tersimpan: " + l.pos[0].requestedDate);
+const evSetujui = l.pos[0].events[l.pos[0].events.length - 1];
+assert(evSetujui.status === "APPROVED" && evSetujui.by === "Ragil" && evSetujui.role === "admin",
+  "persetujuan tercatat dengan nama admin: " + JSON.stringify(evSetujui));
 
 // 5. staff tidak boleh approve
 r = _poApprove_(ss, { poId: l.pos[0].poId, lines: [] }, staff);
@@ -198,6 +203,7 @@ r = _poSent_(ss, { poId: l.pos[0].poId, groups: [{ supplier: "Pasar BSD", wa: "0
 assert(r.success, "posent sukses: " + r.message);
 l = _poList_(ss, {}, admin);
 assert(l.pos[0].status === "SENT", "status SENT");
+assert(l.pos[0].events.some(e => e.status === "SENT" && /Pasar BSD/.test(e.note)), "pengiriman ke supplier tercatat");
 assert(l.pos[0].lines[0].supplier === "Pasar BSD", "supplier tersimpan");
 assert(l.suppliers.some(s => s.item === "Cabai Rawit" && s.supplier === "Pasar BSD"), "mapping supplier tersimpan otomatis");
 
@@ -209,6 +215,9 @@ l = _poList_(ss, {}, admin);
 assert(l.pos[0].status === "RECEIVED", "status RECEIVED");
 const after = monthly.data[4][2 * new Date().getDate() + 2] || 0;
 assert(after === before + 1.5, "stok bulanan Cabai Rawit naik 1.5 (" + before + " -> " + after + ")");
+const evTerima = l.pos[0].events[l.pos[0].events.length - 1];
+assert(evTerima.status === "RECEIVED" && evTerima.by === "Ragil" && evTerima.role === "admin",
+  "penerimaan tercatat: siapa + peran: " + JSON.stringify(evTerima));
 assert(Array.isArray(r.items) && r.items.length === 2, "respons terima membawa daftar item untuk update lokal");
 assert(r.items[0].name === "Cabai Rawit" && Number(r.items[0].qty) === 1.5, "item+Qty di respons: " + JSON.stringify(r.items[0]));
 assert(Number(monthly.data[4][SUM_IN]) === 1.5, "summary JUMLAH IN ikut naik (" + monthly.data[4][SUM_IN] + ")");
