@@ -4247,8 +4247,8 @@ function _poCancel_(ss, body, user) {
   const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
   const now = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss");
   const isPriv = _g2IsPrivileged(user.role);
-  const allowed = (user.divisions || []).map(function (d) { return String(d).toUpperCase(); });
-  const cancellable = isPriv ? ["PENDING", "APPROVED"] : ["PENDING"];
+  if (!isPriv) return { success: false, message: "Hanya admin yang bisa membatalkan PO." };
+  const cancellable = ["PENDING", "APPROVED"];
   let updated = 0;
 
   for (let i = 0; i < vals.length; i++) {
@@ -4386,6 +4386,10 @@ function _poReceive_(ss, body, user) {
   let updated = 0;
   const applied = [];
 
+  const receiverName = String(body.receiver || "").trim();
+  const actorName = user.name || user.username;
+  const receiverLabel = receiverName ? receiverName : actorName;
+
   rows.forEach(function (rn) {
     const idx = Number(rn) - 2;
     if (idx < 0 || idx >= vals.length) return;
@@ -4406,13 +4410,13 @@ function _poReceive_(ss, body, user) {
       "RCV-" + poId + "-" + rn,
       now,
       division,
-      user.name || user.username,
+      receiverLabel,
       "-",
       item,
       unit,
       "IN",
       qty,
-      "Penerimaan " + poId,
+      receiverName ? "Penerimaan " + poId + " (diterima oleh " + receiverName + ")" : "Penerimaan " + poId,
       price,
       Math.round(qty * price)
     ]);
@@ -4432,7 +4436,7 @@ function _poReceive_(ss, body, user) {
   });
 
   if (!updated) return { success: false, message: "Tidak ada baris SENT yang bisa diterima." };
-  _poEvent_(ss, poId, "RECEIVED", user, "Barang diterima (" + updated + " barang masuk stok)");
+  _poEvent_(ss, poId, "RECEIVED", user, receiverName ? "Barang diterima oleh " + receiverName + " (" + updated + " barang masuk stok)" : "Barang diterima (" + updated + " barang masuk stok)");
   try { SpreadsheetApp.flush(); } catch (e) {}
   return {
     success: true,

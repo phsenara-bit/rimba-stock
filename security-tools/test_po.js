@@ -227,10 +227,12 @@ const log = ss.getSheetByName("MUTASI_APP");
 assert(log && log.data.length === 3, "MUTASI_APP berisi 2 baris IN");
 assert(log.data[1][7] === "IN" && Number(log.data[1][8]) === 1.5, "baris IN qty 1.5");
 
-// 8. batal
+// 8. batal — hanya admin yang bisa
 const p2 = _poCreate_(ss, { items: [{ name: "tomat", qty: 1, unit: "kg", division: "KITCHEN" }] }, staff);
 r = _poCancel_(ss, { poId: p2.poId }, staff);
-assert(r.success, "staff batal PO sendiri (PENDING)");
+assert(!r.success && /admin/i.test(r.message), "staf tidak bisa batal: " + r.message);
+r = _poCancel_(ss, { poId: p2.poId }, admin);
+assert(r.success, "admin bisa batal PO");
 l = _poList_(ss, {}, admin);
 const cancelled = l.pos.find(p => p.poId === p2.poId);
 assert(cancelled && cancelled.status === "CANCELLED", "status CANCELLED");

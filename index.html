@@ -14074,11 +14074,13 @@ const App = (() => {
       detailDesc = `Diubah oleh <strong>${esc(txn.staff || "Admin")}</strong><br><span style="color:#d84315; font-size:.76rem; font-weight:700;">✏️ ${esc(cleanNotes || "Perubahan info barang")}</span>`;
     } else if (isSpoil) {
       detailDesc = `${esc(txn.staff)} · <span style="color:#d32f2f; font-weight:700;">[${esc(txn.spoilReason || 'Rusak/Basi')}]</span> ${esc(txn.notes && !txn.notes.startsWith('[SPOIL') ? txn.notes : '')}`;
-    } else if (/^Penerimaan PO-/i.test(String(txn.notes || ""))) {
+    } else if (/^Penerimaan PO-/i.test(String(txn.notes || "")) || /^Penerimaan PO-/i.test(String(txn.notes || "").replace(/\s*\(diterima oleh.*\)$/i, ""))) {
+      // Ekstrak PO ID dari catatan (bisa ada "(diterima oleh X)" di belakang)
+      const poMatch = String(txn.notes || "").match(/^Penerimaan\s+(PO-\d{8}-\d+)/i);
+      const poId = poMatch ? poMatch[1] : "PO";
       const roleName = staffRoleLabel(txn.staff);
-      detailDesc = `Diterima oleh <strong>${esc(txn.staff || "Admin")}</strong>` +
-        (roleName ? ` <span style="color:var(--on-surface-variant);">(${roleName})</span>` : "") +
-        ` · <span style="color:var(--on-surface-variant);">${esc(txn.notes)}</span>`;
+      detailDesc = `<strong>${esc(poId)}</strong> · diterima oleh <strong>${esc(txn.staff || "Admin")}</strong>` +
+        (roleName ? ` <span style="color:var(--on-surface-variant);">(${roleName})</span>` : "");
     } else {
       detailDesc = `${esc(txn.staff)} · ${esc(txn.notes)}`;
     }
@@ -17624,9 +17626,8 @@ if (typeof document !== "undefined") {
       } else if (p.status === "SENT") {
         actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;background:#16a34a;" onclick="event.stopPropagation(); PO.openReceive(\'' + p.poId + '\')">Barang Datang</button>';
       }
-    } else if (p.status === "PENDING") {
-      actions = '<button class="btn btn-outline" style="font-size:.75rem;padding:7px 12px;" onclick="event.stopPropagation(); PO.confirmCancel(\'' + p.poId + '\')">Batalkan</button>';
     }
+    // Batalkan hanya untuk admin — staf tidak bisa membatalkan PO sendiri.
 
     var lastBy = "";
     var evs = p.events || [];
@@ -17960,7 +17961,8 @@ if (typeof document !== "undefined") {
     if (input) {
       input.value = "";
       // Keyboard dibiarkan tetap terbuka supaya staf bisa lanjut tambah barang.
-      setTimeout(function () { try { input.focus(); } catch (e) {} placeOverlay(); }, 60);
+      // Delay lebih panjang agar keyboard tidak sempat tertutup lalu terbuka lagi.
+      setTimeout(function () { try { input.focus(); } catch (e) {} }, 120);
     }
     updateCartBadge(true);
     toast(esc(it.name) + " " + fmtQty(qty) + " " + esc(it.unit || "") + " masuk keranjang", "success");
@@ -18193,10 +18195,13 @@ if (typeof document !== "undefined") {
     S.receiveGroups = groups;
 
     dialog(
-      '<div class="dialog-handle"></div>' +
-      '<div class="dialog-title">Barang Datang — ' + esc(poId) + '</div>' +
-      '<div class="dialog-body" style="display:flex;flex-direction:column;gap:10px;">' +
-        '<div style="font-size:.72rem;color:var(--on-surface-variant);">Tandai diterima → stok otomatis bertambah.</div>' +
+      '<div class="po-head">' +
+        '<div class="dialog-handle"></div>' +
+        '<div class="dialog-title">Barang Datang — ' + esc(poId) + '</div>' +
+      '</div>' +
+      '<div class="po-body" style="display:flex;flex-direction:column;gap:10px;">' +
+        '<div style="font-size:.72rem;color:var(--on-surface-variant);">Tandai diterima → stok otomatis bertambah. Isi nama orang yang benar-benar menerima barang (kalau dia tidak punya akun, tetap bisa).</div>' +
+        '<input id="poReceiverName" class="form-input" placeholder="Nama yang menerima barang (opsional)" maxlength="100">' +
         groups.map(function (g, i) {
           return '<div style="border:1px solid var(--outline-variant);border-radius:12px;padding:10px;">' +
             '<div style="font-size:.74rem;font-weight:800;margin-bottom:6px;">🚚 ' + esc(g.supplier) + '</div>' +
@@ -18209,7 +18214,8 @@ if (typeof document !== "undefined") {
       '</div>' +
       '<div class="dialog-actions">' +
         '<button class="btn btn-outline" onclick="PO.closeDialog()">Tutup</button>' +
-      '</div>'
+      '</div>',
+      { fill: true }
     );
   }
 
@@ -18221,7 +18227,9 @@ if (typeof document !== "undefined") {
       if (S.pos[k].lines.some(function (l) { return l.row === g.rows[0]; })) p = S.pos[k];
     }
     if (!p) return;
-    api("poreceive", { poId: p.poId, rows: g.rows }).then(function (res) {
+    var receiverEl = document.getElementById("poReceiverName");
+    var receiver = receiverEl ? receiverEl.value.trim() : "";
+    api("poreceive", { poId: p.poId, rows: g.rows, receiver: receiver }).then(function (res) {
       if (!res || !res.success) { toast((res && res.message) || "Gagal menandai diterima.", "error"); return; }
       // Server sudah menulis IN ke sheet. Samakan stok di HP dulu supaya tidak
       // kelihatan masih minus, lalu tarik ulang dari sheet di latar belakang.
