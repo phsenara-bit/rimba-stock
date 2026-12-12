@@ -17300,7 +17300,9 @@ if (typeof document !== "undefined") {
     receiveGroups: [],
     counts: { pending: 0, approved: 0, sent: 0 },
     submitting: false,
-    cache: { data: null, at: 0 }   // RAM saja (bukan localStorage) — hilang saat app ditutup
+    cache: { data: null, at: 0 },  // RAM saja (bukan localStorage) — hilang saat app ditutup
+    inflight: null,                 // promise listpo yang sedang berjalan
+    gen: 0                          // naik tiap mutasi → respons lama tidak ditulis ke cache
   };
 
   var STATUS_LABEL = {
@@ -17470,11 +17472,30 @@ if (typeof document !== "undefined") {
       '</div>';
   }
 
-  function refreshBadge() {
+  /**
+   * Perbarui badge + kartu beranda. Kalau cache memori masih segar, tidak
+   * menyentuh jaringan sama sekali — dulu setiap render beranda menembak
+   * `pocount` terpisah (request mahal ke Apps Script hanya untuk 3 angka).
+   */
+  function refreshBadge(force) {
     if (!user()) { setBadge(0); paintCard(); return Promise.resolve(0); }
-    return api("pocount").then(function (res) {
+
+    var cached = S.cache;
+    if (!force && cached && cached.data && (Date.now() - cached.at) < 60000) {
+      var c0 = cached.data.counts || {};
+      S.counts = { pending: c0.pending || 0, approved: c0.approved || 0, sent: c0.sent || 0 };
+      var nCached = myCount(S.counts);
+      setBadge(nCached);
+      paintCard();
+      return Promise.resolve(nCached);
+    }
+
+    // Sekalian isi cache PO: satu request melayani badge sekarang DAN tab PO
+    // nanti, jadi tidak ada permintaan tambahan saat tab dibuka.
+    return prefetch().then(function (res) {
       if (!res || !res.success) return 0;
-      S.counts = { pending: res.pending || 0, approved: res.approved || 0, sent: res.sent || 0 };
+      var c = res.counts || {};
+      S.counts = { pending: c.pending || 0, approved: c.approved || 0, sent: c.sent || 0 };
       var n = myCount(S.counts);
       setBadge(n);
       paintCard();
@@ -17526,17 +17547,33 @@ if (typeof document !== "undefined") {
     });
   }
 
+  /** Buang cache memori PO — wajib setelah ada mutasi (buat/batal/setujui/
+   *  kirim/terima) supaya tab PO tidak menampilkan status lama sampai 5 menit. */
+  function invalidateCache() {
+    S.cache = { data: null, at: 0 };
+    S.gen = (S.gen || 0) + 1;     // bikin respons listpo yang masih di jalan basi
+  }
+
   /** Isi memori PO di latar (dipanggil setelah login / saat beranda terbuka).
    *  Tujuannya: tab PO bisa langsung menampilkan data tanpa menunggu jaringan.
    *  Tidak menulis ke localStorage — hanya RAM, hilang saat app ditutup. */
   function prefetch() {
     if (!user()) return Promise.resolve(null);
-    return api("listpo").then(function (res) {
-      if (res && res.success) {
+    // Gabungkan permintaan yang sedang berjalan: dua render beranda beruntun
+    // (mis. setelah sync user selesai) tidak boleh menembak dua kali.
+    if (S.inflight) return S.inflight;
+    var gen = S.gen;                       // penanda: cache hanya ditulis kalau
+    S.inflight = api("listpo").then(function (res) {   // belum ada mutasi sesudahnya
+      S.inflight = null;
+      if (res && res.success && gen === S.gen) {
         S.cache = { data: res, at: Date.now() };
       }
       return res;
+    }, function (err) {
+      S.inflight = null;
+      throw err;
     });
+    return S.inflight;
   }
 
   /* ── dialog helpers ─────────────────────────────────────────────── */
@@ -18060,10 +18097,11 @@ if (typeof document !== "undefined") {
       toast(res.message, "success");
       S.cart = [];
       S.notes = "";
+      invalidateCache();
       closeDialog();
       S.filter = "PENDING";
       renderPage();
-      refreshBadge();
+      refreshBadge(true);
     });
   }
 
@@ -18109,10 +18147,11 @@ if (typeof document !== "undefined") {
     api("poapprove", { poId: poId, lines: lines, requestedDate: reqDate }).then(function (res) {
       if (!res || !res.success) { toast((res && res.message) || "Gagal menyetujui.", "error"); return; }
       toast(res.message, "success");
+      invalidateCache();
       closeDialog();
       S.filter = "APPROVED";
       renderPage();
-      refreshBadge();
+      refreshBadge(true);
     });
   }
 
@@ -18235,10 +18274,11 @@ if (typeof document !== "undefined") {
     }).then(function (res) {
       if (!res || !res.success) { toast((res && res.message) || "Gagal menandai terkirim.", "error"); return; }
       toast(res.message, "success");
+      invalidateCache();
       closeDialog();
       S.filter = "APPROVED";
       renderPage();
-      refreshBadge();
+      refreshBadge(true);
     });
   }
 
@@ -18308,10 +18348,11 @@ if (typeof document !== "undefined") {
         Promise.resolve(DataService.syncFromSpreadsheet()).catch(function () {});
       }
       toast(res.message, "success");
+      invalidateCache();
       closeDialog();
       S.filter = "SENT";
       renderPage();
-      refreshBadge();
+      refreshBadge(true);
     });
   }
 
@@ -18333,9 +18374,10 @@ if (typeof document !== "undefined") {
     api("pocancel", { poId: poId }).then(function (res) {
       if (!res || !res.success) { toast((res && res.message) || "Gagal membatalkan.", "error"); return; }
       toast(res.message, "success");
+      invalidateCache();
       closeDialog();
       renderPage();
-      refreshBadge();
+      refreshBadge(true);
     });
   }
 
@@ -18398,7 +18440,8 @@ if (typeof document !== "undefined") {
     closeDialog: closeDialog,
     scrollPickerRow: scrollPickerRow,
     refreshBadge: refreshBadge,
-    prefetch: prefetch
+    prefetch: prefetch,
+    invalidateCache: invalidateCache
   };
 })();
 </script>

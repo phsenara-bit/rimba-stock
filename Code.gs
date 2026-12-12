@@ -3902,17 +3902,29 @@ function _poEvent_(ss, poId, status, user, note) {
   }
 }
 
-function _poReadEvents_(ss) {
+/**
+ * Riwayat status per PO. `wanted` (opsional) membatasi ke PO yang benar-benar
+ * ditampilkan, dan hanya `PO_LOG_MAX_ROWS` baris terakhir dibaca — sheet ini
+ * bertambah terus, tanpa batas ia jadi beban di setiap buka tab.
+ */
+const PO_LOG_MAX_ROWS = 3000;
+const PO_LOG_MAX_PER_PO = 40;
+
+function _poReadEvents_(ss, wanted) {
   const sh = ss.getSheetByName(SHEET_PO_EVENT_NAME);
   const byId = {};
   if (!sh) return byId;
   const last = sh.getLastRow();
   if (last < 2) return byId;
-  const vals = sh.getRange(2, 1, last - 1, 6).getValues();
+
+  const start = Math.max(2, last - PO_LOG_MAX_ROWS + 1);
+  const vals = sh.getRange(start, 1, last - start + 1, 6).getValues();
   vals.forEach(function (r) {
     const id = String(r[0] || "").trim();
     if (!id) return;
+    if (wanted && !wanted[id]) return;
     if (!byId[id]) byId[id] = [];
+    if (byId[id].length >= PO_LOG_MAX_PER_PO) return;
     byId[id].push({
       at: String(r[1] instanceof Date ? Utilities.formatDate(r[1], "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss") : r[1] || ""),
       status: String(r[2] || ""),
@@ -3927,9 +3939,36 @@ function _poReadEvents_(ss) {
   return byId;
 }
 
+/**
+ * Supplier + template WA. Jarang berubah tapi dibaca tiap buka tab PO,
+ * jadi disimpan terpisah di cache dengan TTL panjang. Cache dibuang saat
+ * template disimpan atau supplier baru dipetakan ("Kirim ke Supplier").
+ */
+const PO_META_TTL = 600;
+
+function _poMetaInvalidate_() {
+  try { CacheService.getScriptCache().remove("g2_po_meta_v1"); } catch (e) {}
+}
+
+function _poReadMeta_(ss) {
+  try {
+    const c = CacheService.getScriptCache();
+    const hit = c.get("g2_po_meta_v1");
+    if (hit) {
+      const out = JSON.parse(hit);
+      if (out && out.suppliers && out.settings) return out;
+    }
+  } catch (e) {}
+
+  const out = { suppliers: _poReadSuppliers_(ss), settings: _poReadSettings_(ss) };
+  try { CacheService.getScriptCache().put("g2_po_meta_v1", JSON.stringify(out), PO_META_TTL); } catch (e) {}
+  return out;
+}
+
 function _poReadSettings_(ss) {
-  const sh = _poSettingsSheet_(ss);
+  const sh = ss.getSheetByName(SHEET_PO_SETTINGS_NAME);
   const out = { template: PO_DEFAULT_TEMPLATE };
+  if (!sh) return out;
   const last = sh.getLastRow();
   if (last >= 2) {
     const vals = sh.getRange(2, 1, last - 1, 2).getValues();
@@ -3942,8 +3981,9 @@ function _poReadSettings_(ss) {
 }
 
 function _poReadSuppliers_(ss) {
-  const sh = _poSupplierSheet_(ss);
+  const sh = ss.getSheetByName(SHEET_SUPPLIER_NAME);
   const rows = [];
+  if (!sh) return rows;
   const last = sh.getLastRow();
   if (last >= 2) {
     const vals = sh.getRange(2, 1, last - 1, 3).getValues();
@@ -4146,6 +4186,11 @@ function _poList_(ss, body_unused, user) {
   const last = sh.getLastRow();
   const pos = [];
   const byId = {};
+  // Hitungan status dikumpulkan di pass yang SAMA dengan pembacaan PO_APP.
+  // Dulu _poCountRaw_ membaca ulang seluruh sheet → satu pembacaan penuh
+  // terbuang tiap kali tab PO dibuka.
+  const seen = {};
+
   if (last >= 2) {
     const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
     const allowed = (user.divisions || []).map(function (d) { return String(d).toUpperCase(); });
@@ -4169,25 +4214,42 @@ function _poList_(ss, body_unused, user) {
         };
         pos.push(byId[id]);
       }
+      const st = String(r[8] || "PENDING");
       byId[id].lines.push({
         row: i + 2,
         item: String(r[4] || ""),
         qty: Number(r[5]) || 0,
         qtyApproved: Number(r[6]) || 0,
         unit: String(r[7] || ""),
-        status: String(r[8] || "PENDING"),
+        status: st,
         supplier: String(r[9] || ""),
         wa: _poWaNorm_(r[10]),
         updatedAt: String(r[13] || "")
       });
+      // counts: satu PO bisa punya banyak baris, ambil status "terkuat"
+      if (!seen[id]) seen[id] = { pending: false, approved: false, sent: false };
+      if (st === "PENDING") seen[id].pending = true;
+      else if (st === "APPROVED") seen[id].approved = true;
+      else if (st === "SENT") seen[id].sent = true;
     });
   }
 
-  const eventsById = _poReadEvents_(ss);
-  pos.forEach(function (p) {
-    p.status = _poAggStatus_(p.lines);
-    p.events = eventsById[p.poId] || [];
+  const counts = { pending: 0, approved: 0, sent: 0 };
+  Object.keys(seen).forEach(function (id) {
+    const s = seen[id];
+    if (s.pending) counts.pending++;
+    else if (s.approved) counts.approved++;
+    else if (s.sent) counts.sent++;
   });
+  pos.forEach(function (p) { p.status = _poAggStatus_(p.lines); });
+
+  // Riwayat status: hanya untuk PO yang ada di daftar ini, dan hanya ekor
+  // PO_LOG. Tanpa batas, PO_LOG tumbuh terus dan lama-lama jadi beban.
+  const wanted = {};
+  pos.forEach(function (p) { wanted[p.poId] = true; });
+  const eventsById = _poReadEvents_(ss, wanted);
+
+  pos.forEach(function (p) { p.events = eventsById[p.poId] || []; });
   pos.sort(function (a, b) {
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
     return a.poId < b.poId ? 1 : -1;
@@ -4195,14 +4257,14 @@ function _poList_(ss, body_unused, user) {
 
   // Supplier & template = kebutuhan admin. Staf tidak perlu, jangan dikirim.
   const isPriv = _g2IsPrivileged(user.role);
-  const out = {
+  const meta = isPriv ? _poReadMeta_(ss) : { suppliers: [], settings: {} };
+  return {
     success: true,
     pos: pos,
-    counts: _poCountRaw_(ss, user),
-    suppliers: isPriv ? _poReadSuppliers_(ss) : [],
-    settings: isPriv ? _poReadSettings_(ss) : {}
+    counts: counts,
+    suppliers: meta.suppliers,
+    settings: meta.settings
   };
-  return out;
 }
 
 /** Hitung PO per status untuk badge (dipakai juga oleh action pocount). */
@@ -4319,6 +4381,7 @@ function _poCancel_(ss, body, user) {
 
 function _poUpsertSupplier_(ss, itemName, supplier, wa) {
   if (!supplier) return;
+  _poMetaInvalidate_();
   const sh = _poSupplierSheet_(ss);
   const last = sh.getLastRow();
   const key = String(itemName || "").trim().toLowerCase();
@@ -4514,6 +4577,7 @@ function _poSaveTemplate_(ss, body) {
     }
   }
   if (!found) sh.appendRow(["template", tpl]);
+  _poMetaInvalidate_();
   return { success: true, message: "Template pesan disimpan." };
 }
 

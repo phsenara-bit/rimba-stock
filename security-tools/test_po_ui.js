@@ -60,6 +60,8 @@ function boot(opts) {
         if (body.action === "pocount") payload = { success: true, pending: 3, approved: 1, sent: 0 };
         if (body.action === "listpo") payload = {
           success: true, pos: [], suppliers: [], settings: {},
+          // listpo sekarang membawa counts — frontend tidak lagi nembak pocount
+          counts: { pending: 3, approved: 1, sent: 0 },
           ...(o.withPO ? { pos: [o.po || PO_FULL] } : {})
         };
         if (body.action === "createpo") payload = { success: true, poId: "PO-20261212-09", message: "PO-20261212-09 dibuat (1 barang)." };
@@ -88,7 +90,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   // ── 1. Beranda: kartu prioritas + badge jumlah PO ────────────────────
   console.log("\n=== 1. Beranda: kartu PO & badge ===");
   {
-    const { window, errors } = boot();
+    const { window, errors, calls } = boot();
     window.App.navigateTo("dashboard");
     await wait(120);
     const card = window.document.getElementById("poPriorityCard");
@@ -99,6 +101,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok("badge nav PO tampil dengan angka 3", !!badge && badge.style.display === "block" && badge.textContent === "3", badge && badge.textContent);
     const navItems = [...window.document.querySelectorAll(".bottom-nav .nav-item")].map(b => b.getAttribute("data-page"));
     ok("PO ada di posisi kedua nav", navItems.indexOf("po") === 1, navItems);
+    ok("beranda TIDAK menembak pocount terpisah", calls.indexOf("pocount") === -1, calls);
+    ok("beranda cukup 1 request listpo untuk badge", calls.filter(c => c === "listpo").length === 1, calls);
     ok("tidak ada error konsol", errors.length === 0, errors);
   }
 

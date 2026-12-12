@@ -1,6 +1,9 @@
 // Harness uji logika PO dengan mock Google Apps Script (in-memory sheet).
 const fs = require("fs");
 
+// Statistik pembacaan: dipakai tes performa (berapa kali sheet dibaca).
+const READS = {};
+
 function makeSheet(name, rows) {
   const data = rows ? rows.map(r => r.slice()) : [];
   const sheet = {
@@ -15,6 +18,7 @@ function makeSheet(name, rows) {
       nr = nr || 1; nc = nc || 1;
       const rng = {
         getValues() {
+          READS[name] = (READS[name] || 0) + 1;
           const out = [];
           for (let r = 0; r < nr; r++) {
             const line = [];
@@ -85,6 +89,16 @@ const ss = {
 
 global.SpreadsheetApp = { getActiveSpreadsheet: () => ss };
 global.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) };
+
+// CacheService tiruan (Map) — menguji jalur cache listpo/pocount/meta
+const _cacheStore = new Map();
+global.CacheService = {
+  getScriptCache: () => ({
+    get: k => (_cacheStore.has(k) ? _cacheStore.get(k) : null),
+    put: (k, v) => { _cacheStore.set(k, v); },
+    remove: k => { _cacheStore.delete(k); },
+  }),
+};
 global.ContentService = { MimeType: { JSON: "json" }, createTextOutput: t => ({ setMimeType: () => t }) };
 global.Utilities = {
   formatDate(d, tz, fmt) {
@@ -261,5 +275,37 @@ const c2 = _poCount_(ss, admin);
 assert(c2.pending === pendingSebelum + 1, "pending PO naik 1 (" + pendingSebelum + " -> " + c2.pending + ")");
 const cStaff = _poCount_(ss, staff);
 assert(cStaff.pending >= 1, "staf melihat PO divisinya: " + cStaff.pending);
+
+// 12. Performa: satu kali baca PO_APP per listpo, dan cache menghindari baca ulang
+console.log("");
+Object.keys(READS).forEach(k => delete READS[k]);
+_cacheStore.clear();
+
+const beforeReads = {};
+const snap = () => { Object.keys(READS).forEach(k => { beforeReads[k] = READS[k]; }); };
+
+const o1 = _poListCached_(ss, admin);
+assert(o1.success, "listpo (cache dingin) sukses");
+assert(Number(READS["PO_APP"] || 0) === 1, "PO_APP dibaca TEPAT 1x per listpo (bukan 2): " + (READS["PO_APP"] || 0));
+assert(READS["PO_LOG"] === undefined || READS["PO_LOG"] <= 1, "PO_LOG dibaca maksimal 1x");
+const poAppRead1 = READS["PO_APP"] || 0;
+
+const o2 = _poListCached_(ss, admin);
+assert(o2.success, "listpo (cache hangat) sukses");
+assert((READS["PO_APP"] || 0) === poAppRead1, "buka kedua tidak baca PO_APP lagi (cache hit): " + (READS["PO_APP"] || 0));
+
+// counts ikut dalam respons yang sama (frontend tidak perlu pocount terpisah)
+assert(o1.counts && typeof o1.counts.pending === "number", "listpo membawa counts untuk badge");
+
+// supplier/template hanya dikirim ke admin
+assert(Array.isArray(o1.suppliers) && o1.settings && o1.settings.template, "admin menerima suppliers + template");
+const staffView = _poListCached_(ss, staff);
+assert(Array.isArray(staffView.suppliers) && staffView.suppliers.length === 0, "staf tidak menerima daftar supplier");
+assert(!staffView.settings || !staffView.settings.template, "staf tidak menerima template pesan");
+
+// PO_LOG dibatasi: hanya PO yang tampil
+const wantedOnly = { "PO-TIDAK-ADA": true };
+const evFiltered = _poReadEvents_(ss, wantedOnly);
+assert(Object.keys(evFiltered).length === 0, "riwayat difilter ke PO yang diminta saja");
 
 console.log(process.exitCode ? "\nADA YANG GAGAL" : "\nSEMUA TES PO LULUS");
