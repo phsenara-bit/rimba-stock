@@ -199,7 +199,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok("tidak ada error konsol", errors.length === 0, errors);
   }
 
-  // ── 4b. Staf tidak melihat supplier ──────────────────────────────────
+  // ── 4b. Staf tidak melihat supplier + bisa batalkan PENDING ─────────
   console.log("\n=== 4b. Supplier tidak muncul untuk staf ===");
   {
     const { window, errors } = boot({
@@ -215,6 +215,14 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok("detail staf tanpa supplier di daftar barang", txt.indexOf("Pasar BSD") === -1);
     ok("detail staf tetap menampilkan pelaku status", txt.indexOf("Ragil") !== -1 && txt.indexOf("(Admin)") !== -1);
     ok("tidak ada error konsol", errors.length === 0, errors);
+
+    // Staf bisa batalkan PO sendiri selama masih PENDING
+    const pendingPO2 = { ...PO_FULL, status: "PENDING", lines: [{ ...PO_FULL.lines[0], status: "PENDING" }], events: [] };
+    const { window: w2 } = boot({ withPO: true, po: pendingPO2, session: { username: "rina", name: "Chef Rina", role: "staff", division: "KITCHEN", divisions: ["KITCHEN"], loginAt: new Date().toISOString() } });
+    w2.PO.renderPage();
+    await wait(120);
+    const card2 = w2.document.querySelector("#poList .card");
+    ok("tombol Batalkan ada untuk staf (PENDING)", !!card2 && card2.textContent.indexOf("Batalkan") !== -1);
   }
 
   // ── 4c. Tombol Buat PO besar untuk staf ──────────────────────────────

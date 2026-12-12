@@ -21,6 +21,32 @@ const PO_HEADERS = [
 const PO_DEFAULT_TEMPLATE =
   "{items}\n\nDikirim: {tanggal_kirim}\n\nMohon diproses ya, terima kasih.";
 
+/* ── cache daftar PO (server, bukan di HP) ─────────────────────────────
+   Tab PO selalu minta data segar, tapi Apps Script baca sheet itu mahal.
+   Solusi: CacheService 30 detik + nomor versi yang naik tiap ada
+   perubahan, jadi mutasi langsung invalidate tanpa nunggu TTL. */
+
+function _poVer_() {
+  try {
+    const c = CacheService.getScriptCache();
+    return parseInt(c.get("g2_po_ver") || "0", 10) || 0;
+  } catch (e) { return 0; }
+}
+
+function _poBumpVer_() {
+  try {
+    CacheService.getScriptCache().put("g2_po_ver", String(_poVer_() + 1), 21600);
+  } catch (e) {}
+}
+
+const PO_LIST_TTL = 30;
+
+function _poVisKey_(user) {
+  const isPriv = _g2IsPrivileged(user.role);
+  if (isPriv) return "admin";
+  return "d" + (user.divisions || []).map(function (d) { return String(d).toUpperCase(); }).sort().join(",");
+}
+
 function _poSheet_(ss) {
   let sh = ss.getSheetByName(SHEET_PO_NAME);
   if (!sh) {
@@ -318,7 +344,22 @@ function _poCreate_(ss, body, user) {
   return { success: true, poId: poId, message: poId + " dibuat (" + rows.length + " barang)." };
 }
 
-function _poList_(ss, body, user) {
+function _poListCached_(ss, user) {
+  const key = "g2_po_" + _poVer_() + "_" + _poVisKey_(user);
+  try {
+    const c = CacheService.getScriptCache();
+    const hit = c.get(key);
+    if (hit) {
+      const out = JSON.parse(hit);
+      if (out && out.success) return out;
+    }
+  } catch (e) {}
+  const fresh = _poList_(ss, {}, user);
+  try { CacheService.getScriptCache().put(key, JSON.stringify(fresh), PO_LIST_TTL); } catch (e) {}
+  return fresh;
+}
+
+function _poList_(ss, body_unused, user) {
   const sh = _poSheet_(ss);
   const last = sh.getLastRow();
   const pos = [];
@@ -370,30 +411,29 @@ function _poList_(ss, body, user) {
     return a.poId < b.poId ? 1 : -1;
   });
 
-  return {
+  // Supplier & template = kebutuhan admin. Staf tidak perlu, jangan dikirim.
+  const isPriv = _g2IsPrivileged(user.role);
+  const out = {
     success: true,
     pos: pos,
-    suppliers: _poReadSuppliers_(ss),
-    settings: _poReadSettings_(ss)
+    counts: _poCountRaw_(ss, user),
+    suppliers: isPriv ? _poReadSuppliers_(ss) : [],
+    settings: isPriv ? _poReadSettings_(ss) : {}
   };
+  return out;
 }
 
-/**
- * Jumlah PO (bukan jumlah item) per status, untuk badge notifikasi.
- * Admin melihat semua PO; staf hanya divisinya sendiri.
- */
-function _poCount_(ss, user) {
+/** Hitung PO per status untuk badge (dipakai juga oleh action pocount). */
+function _poCountRaw_(ss, user) {
   const sh = ss.getSheetByName(SHEET_PO_NAME);
   const out = { pending: 0, approved: 0, sent: 0 };
-  if (!sh) return { success: true, pending: 0, approved: 0, sent: 0 };
+  if (!sh) return out;
   const last = sh.getLastRow();
-  if (last < 2) return { success: true, pending: 0, approved: 0, sent: 0 };
-
+  if (last < 2) return out;
   const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
   const isPriv = _g2IsPrivileged(user.role);
   const allowed = (user.divisions || []).map(function (d) { return String(d).toUpperCase(); });
   const seen = {};
-
   vals.forEach(function (r) {
     const id = String(r[0] || "");
     if (!id) return;
@@ -405,14 +445,21 @@ function _poCount_(ss, user) {
     if (st === "APPROVED") seen[id].approved = true;
     if (st === "SENT") seen[id].sent = true;
   });
-
   Object.keys(seen).forEach(function (id) {
     const s = seen[id];
     if (s.pending) out.pending++;
     else if (s.approved) out.approved++;
     else if (s.sent) out.sent++;
   });
+  return out;
+}
 
+/**
+ * Jumlah PO (bukan jumlah item) per status, untuk badge notifikasi.
+ * Admin melihat semua PO; staf hanya divisinya sendiri.
+ */
+function _poCount_(ss, user) {
+  const out = _poCountRaw_(ss, user);
   return { success: true, pending: out.pending, approved: out.approved, sent: out.sent };
 }
 
@@ -454,6 +501,7 @@ function _poApprove_(ss, body, user) {
 
   if (!updated) return { success: false, message: "Tidak ada baris PENDING di PO ini." };
   _poEvent_(ss, poId, "APPROVED", user, "Disetujui " + updated + " barang · kirim " + reqDate);
+  _poBumpVer_();
   return { success: true, message: poId + " disetujui (" + updated + " baris)." };
 }
 
@@ -465,8 +513,9 @@ function _poCancel_(ss, body, user) {
   const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
   const now = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss");
   const isPriv = _g2IsPrivileged(user.role);
-  if (!isPriv) return { success: false, message: "Hanya admin yang bisa membatalkan PO." };
-  const cancellable = ["PENDING", "APPROVED"];
+  // Admin boleh membatalkan PENDING & APPROVED; staf hanya PENDING (belum disetujui).
+  const cancellable = isPriv ? ["PENDING", "APPROVED"] : ["PENDING"];
+  const allowedDivs = (user.divisions || []).map(function (d) { return String(d).toUpperCase(); });
   let updated = 0;
 
   for (let i = 0; i < vals.length; i++) {
@@ -474,7 +523,7 @@ function _poCancel_(ss, body, user) {
     const st = String(vals[i][8] || "");
     if (cancellable.indexOf(st) === -1) continue;
     const div = String(vals[i][2] || "").toUpperCase();
-    if (!isPriv && allowed.length && allowed.indexOf(div) === -1) continue;
+    if (!isPriv && allowedDivs.length && allowedDivs.indexOf(div) === -1) continue;
     sh.getRange(i + 2, 9).setValue("CANCELLED");
     sh.getRange(i + 2, 14).setValue(now);
     updated++;
@@ -482,6 +531,7 @@ function _poCancel_(ss, body, user) {
 
   if (!updated) return { success: false, message: "PO ini tidak bisa dibatalkan (status sudah lanjut)." };
   _poEvent_(ss, poId, "CANCELLED", user, "Dibatalkan (" + updated + " baris)");
+  _poBumpVer_();
   return { success: true, message: poId + " dibatalkan." };
 }
 
@@ -539,6 +589,7 @@ function _poSent_(ss, body, user) {
     .filter(function (s) { return !!s; })
     .join(", ");
   _poEvent_(ss, poId, "SENT", user, sentTo ? "Dikirim ke " + sentTo : "Ditandai terkirim");
+  _poBumpVer_();
   return { success: true, message: poId + " ditandai terkirim (" + updated + " baris)." };
 }
 
@@ -655,6 +706,7 @@ function _poReceive_(ss, body, user) {
 
   if (!updated) return { success: false, message: "Tidak ada baris SENT yang bisa diterima." };
   _poEvent_(ss, poId, "RECEIVED", user, receiverName ? "Barang diterima oleh " + receiverName + " (" + updated + " barang masuk stok)" : "Barang diterima (" + updated + " barang masuk stok)");
+  _poBumpVer_();
   try { SpreadsheetApp.flush(); } catch (e) {}
   return {
     success: true,
@@ -690,9 +742,22 @@ function handlePOAction_(action, body, user) {
     if (!lock.tryLock(10000)) {
       return { success: false, message: "Server sibuk, coba sebentar lagi." };
     }
-    if (action === "createpo") return _poCreate_(ss, body, user);
-    if (action === "listpo") return _poList_(ss, body, user);
-    if (action === "pocount") return _poCount_(ss, user);
+    if (action === "createpo") { const r = _poCreate_(ss, body, user); if (r.success) _poBumpVer_(); return r; }
+    if (action === "listpo") return _poListCached_(ss, user);
+    if (action === "pocount") {
+      const key = "g2_poc_" + _poVer_() + "_" + _poVisKey_(user);
+      try {
+        const c = CacheService.getScriptCache();
+        const hit = c.get(key);
+        if (hit) {
+          const out = JSON.parse(hit);
+          if (out && out.success) return out;
+        }
+      } catch (e) {}
+      const res = _poCount_(ss, user);
+      try { CacheService.getScriptCache().put(key, JSON.stringify(res), PO_LIST_TTL); } catch (e) {}
+      return res;
+    }
 
     if (!_g2IsPrivileged(user.role)) {
       return { success: false, message: "Aksi ini hanya untuk Admin / Super Admin." };

@@ -17557,14 +17557,19 @@ if (typeof document !== "undefined") {
       '<div id="poList"><div style="text-align:center;padding:24px;color:var(--on-surface-variant);font-size:.82rem;">Memuat PO…</div></div>' +
       (isAdmin() ? '<div style="margin-top:16px;text-align:center;"><button type="button" class="btn btn-outline" style="font-size:.74rem;" onclick="PO.openTemplate()">✏️ Template Pesan WA</button></div>' : '');
 
-    refreshBadge();
-
+    // Satu permintaan saja: listpo sudah membawa counts (badge), jadi
+    // tidak perlu nembak pocount lagi — request ke Apps Script itu mahal.
     load().then(function (res) {
       var box = document.getElementById("poList");
       if (!box) return;
       if (!res || !res.success) {
         box.innerHTML = '<div style="text-align:center;padding:24px;color:#b91c1c;font-size:.82rem;">' + esc((res && res.message) || "Gagal memuat PO.") + '</div>';
         return;
+      }
+      if (res.counts) {
+        S.counts = { pending: res.counts.pending || 0, approved: res.counts.approved || 0, sent: res.counts.sent || 0 };
+        setBadge(myCount(S.counts));
+        paintCard();
       }
       renderList();
     });
@@ -17626,8 +17631,10 @@ if (typeof document !== "undefined") {
       } else if (p.status === "SENT") {
         actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;background:#16a34a;" onclick="event.stopPropagation(); PO.openReceive(\'' + p.poId + '\')">Barang Datang</button>';
       }
+    } else if (p.status === "PENDING") {
+      // Staf boleh batalkan SELAMA belum disetujui.
+      actions = '<button class="btn btn-outline" style="font-size:.75rem;padding:7px 12px;" onclick="event.stopPropagation(); PO.confirmCancel(\'' + p.poId + '\')">Batalkan</button>';
     }
-    // Batalkan hanya untuk admin — staf tidak bisa membatalkan PO sendiri.
 
     var lastBy = "";
     var evs = p.events || [];
