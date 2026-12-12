@@ -12766,6 +12766,18 @@ const App = (() => {
   }
 
   // ── MAIN APP ──────────────────────────────────────────────────────
+  /** Tab yang ditampilkan saat app dibuka/reload: ikut hash URL kalau masih
+   *  valid & boleh diakses, kalau tidak baru Beranda. */
+  function resolveInitialPage() {
+    const known = ["dashboard", "items", "input", "history", "alerts", "settings", "report", "po"];
+    let p = (location.hash || "").replace(/^#/, "");
+    if (known.indexOf(p) === -1) return "dashboard";
+    if (p === "input" && typeof AuthService !== "undefined" && AuthService.canInputStock && !AuthService.canInputStock()) return "dashboard";
+    if (p === "settings" && typeof AuthService !== "undefined" && AuthService.isAdmin && !AuthService.isAdmin()) return "dashboard";
+    if (p === "report" && typeof AuthService !== "undefined" && AuthService.isAdmin && !AuthService.isAdmin()) return "dashboard";
+    return p;
+  }
+
   function showMainApp() {
     try {
       const loginEl = document.getElementById("loginScreen");
@@ -12780,10 +12792,17 @@ const App = (() => {
       }
 
       renderProfileBar();
-      navigateTo("dashboard", false);
+      // Tarik-to-refresh / reload tidak boleh melempar pengguna ke Beranda.
+      // Kalau URL masih menunjuk tab lain (dari pushState sebelumnya), kembali
+      // ke tab itu — hak akses tetap diverifikasi tanpa memunculkan toast.
+      navigateTo(resolveInitialPage(), false);
       updateLowStockBadge();
       // Riwayat dari server ditarik di latar supaya dashboard tidak menunggu.
       setTimeout(function () { syncHistoryInBackground(); }, 1500);
+      // Data PO juga di-preload ke memori supaya tab PO terbuka tanpa jeda.
+      if (window.PO && typeof PO.prefetch === "function") {
+        setTimeout(function () { try { PO.prefetch(); } catch (e) {} }, 2500);
+      }
     } catch (err) {
       console.error("[showMainApp error]", err);
       alert("Error saat membuka dashboard: " + err.message);
@@ -17280,7 +17299,8 @@ if (typeof document !== "undefined") {
     sendGroups: [],
     receiveGroups: [],
     counts: { pending: 0, approved: 0, sent: 0 },
-    submitting: false
+    submitting: false,
+    cache: { data: null, at: 0 }   // RAM saja (bukan localStorage) — hilang saat app ditutup
   };
 
   var STATUS_LABEL = {
@@ -17506,6 +17526,19 @@ if (typeof document !== "undefined") {
     });
   }
 
+  /** Isi memori PO di latar (dipanggil setelah login / saat beranda terbuka).
+   *  Tujuannya: tab PO bisa langsung menampilkan data tanpa menunggu jaringan.
+   *  Tidak menulis ke localStorage — hanya RAM, hilang saat app ditutup. */
+  function prefetch() {
+    if (!user()) return Promise.resolve(null);
+    return api("listpo").then(function (res) {
+      if (res && res.success) {
+        S.cache = { data: res, at: Date.now() };
+      }
+      return res;
+    });
+  }
+
   /* ── dialog helpers ─────────────────────────────────────────────── */
 
   function dialog(html, opts) {
@@ -17559,13 +17592,39 @@ if (typeof document !== "undefined") {
 
     // Satu permintaan saja: listpo sudah membawa counts (badge), jadi
     // tidak perlu nembak pocount lagi — request ke Apps Script itu mahal.
+    //
+    // Kalau data masih segar (< 30 detik) di memori, render dulu dari situ
+    // supaya tab terbuka seketika, lalu perbarui dari server di latar.
+    var cached = S.cache;
+    // Cache 5 menit cukup untuk tampilan instan — kesegaran dijamin oleh
+    // cache server-side (30 detik + auto-invalidate saat ada mutasi).
+    var fresh = cached && cached.data && (Date.now() - cached.at) < 300000;
+    if (fresh) {
+      S.pos = cached.data.pos || [];
+      S.suppliers = cached.data.suppliers || [];
+      S.settings = cached.data.settings || {};
+      if (cached.data.counts) {
+        S.counts = { pending: cached.data.counts.pending || 0, approved: cached.data.counts.approved || 0, sent: cached.data.counts.sent || 0 };
+        setBadge(myCount(S.counts));
+        paintCard();
+      }
+      renderList();
+    }
+
     load().then(function (res) {
       var box = document.getElementById("poList");
       if (!box) return;
       if (!res || !res.success) {
-        box.innerHTML = '<div style="text-align:center;padding:24px;color:#b91c1c;font-size:.82rem;">' + esc((res && res.message) || "Gagal memuat PO.") + '</div>';
+        // Kalau cache sudah ditampilkan, jangan timpa dengan pesan error.
+        if (!fresh && !cached) {
+          box.innerHTML = '<div style="text-align:center;padding:24px;color:#b91c1c;font-size:.82rem;">' + esc((res && res.message) || "Gagal memuat PO.") + '</div>';
+        }
         return;
       }
+      S.cache = { data: res, at: Date.now() };
+      S.pos = res.pos || [];
+      S.suppliers = res.suppliers || [];
+      S.settings = res.settings || {};
       if (res.counts) {
         S.counts = { pending: res.counts.pending || 0, approved: res.counts.approved || 0, sent: res.counts.sent || 0 };
         setBadge(myCount(S.counts));
@@ -18338,7 +18397,8 @@ if (typeof document !== "undefined") {
     submitTemplate: submitTemplate,
     closeDialog: closeDialog,
     scrollPickerRow: scrollPickerRow,
-    refreshBadge: refreshBadge
+    refreshBadge: refreshBadge,
+    prefetch: prefetch
   };
 })();
 </script>
