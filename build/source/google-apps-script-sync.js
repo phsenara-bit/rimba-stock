@@ -120,7 +120,7 @@ function doPost(e) {
     }
 
     const payload = JSON.parse(rawData);
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = _ss_();
 
     // ── AKSI KHUSUS PENGELOLAAN USER (TAB 'DATA_PENGGUNA') ──
     if (payload.action === "saveUser") {
@@ -523,7 +523,7 @@ function doGet(e) {
  */
 function handleInspectAllSheets(e) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = _ss_();
     const sheets = ss.getSheets();
     const list = [];
 
@@ -575,7 +575,7 @@ function handleInspectAllSheets(e) {
  */
 function handleReadMonthlySheetData(e) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = _ss_();
     const now = new Date();
     const tz = "Asia/Jakarta";
     let curYear = parseInt(Utilities.formatDate(now, tz, "yyyy"), 10);
@@ -1367,7 +1367,7 @@ function deleteItemFromSheet(sheet, itemName) {
  */
 function handleReadUsers(e) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = _ss_();
     const sheet = getOrCreateUsersSheet(ss);
     const lastRow = sheet.getLastRow();
     const users = [];

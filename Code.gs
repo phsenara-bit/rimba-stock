@@ -43,6 +43,19 @@ const G2_LOGIN_GLOBAL_MAX_FAILS = 25; // batas gabungan semua akun per 10 menit
 const G2_LOGIN_LOCK_SECONDS = 600;   // 10 menit
 const G2_VERSION = "4.0";
 
+/* ── resolver database (sheet dummy vs sheet asli) ─────────────────────────
+   Default: sheet tempat script terikat = sheet dummy untuk development.
+   Kalau Script Property DB_SPREADSHEET_ID terisi → sheet itulah database-nya
+   (sheet asli). Running real: isi property dengan ID sheet asli.
+   Rollback: hapus property-nya.
+   Akses ditolak → lempar error, JANGAN fallback diam-diam ke sheet dummy:
+   tulisan development yang nyasar ke production lebih bahaya dari gagal total. */
+function _ss_() {
+  const id = PropertiesService.getScriptProperties().getProperty("DB_SPREADSHEET_ID");
+  if (!id) return SpreadsheetApp.getActiveSpreadsheet();
+  return SpreadsheetApp.openById(id);
+}
+
 /* ── util respons ──────────────────────────────────────────────────────── */
 
 function _g2Json(obj) {
@@ -95,7 +108,7 @@ function _g2Users() {
     }
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = _ss_();
   let sheet = null;
   if (typeof getOrCreateUsersSheet === "function") {
     try {
@@ -428,7 +441,7 @@ function _g2HandlePinChange(user, body, action) {
     return _g2Json({ success: true, message: "PIN owner berhasil diperbarui." });
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = _ss_();
   const res = handleUpdateUserPinInSheet({ username: target, pin: newPin }, ss);
   _g2InvalidateUsers();
   return res;
@@ -513,7 +526,7 @@ function _g2HandleReadTransactions(e, user) {
 
   const rows = [];
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = _ss_();
     const sh = ss ? ss.getSheetByName("MUTASI_APP") : null;
     if (sh) {
       const last = sh.getLastRow();
@@ -840,7 +853,7 @@ function _realDoPost(e) {
     }
 
     const payload = JSON.parse(rawData);
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = _ss_();
 
     // ── AKSI KHUSUS PENGELOLAAN USER (TAB 'DATA_PENGGUNA') ──
     if (payload.action === "saveUser") {
@@ -1247,7 +1260,7 @@ function _realDoGet(e) {
  */
 function handleInspectAllSheets(e) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = _ss_();
     const sheets = ss.getSheets();
     const list = [];
 
@@ -1299,7 +1312,7 @@ function handleInspectAllSheets(e) {
  */
 function handleReadMonthlySheetData(e) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = _ss_();
     const now = new Date();
     const tz = "Asia/Jakarta";
     let curYear = parseInt(Utilities.formatDate(now, tz, "yyyy"), 10);
@@ -2136,7 +2149,7 @@ function deleteItemFromSheet(sheet, itemName) {
  */
 function handleReadUsers(e) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = _ss_();
     const sheet = getOrCreateUsersSheet(ss);
     const lastRow = sheet.getLastRow();
     const users = [];
@@ -2825,7 +2838,7 @@ function _aiSameItem_(a, b) {
 
 function _aiMutasi_(itemName, limit, month, year) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = _ss_();
     if (!ss || typeof ss.getSheetByName !== "function") return [];
     const sh = ss.getSheetByName(SHEET_LOG_NAME);
     if (!sh) return [];
@@ -3165,7 +3178,7 @@ function _aiLoadPeriod_(p, curM, curY) {
     return { period: p, isCurrent: true, data: d, label: _aiMonthLabel_(p.month, p.year) };
   }
   let sh = null;
-  try { sh = _findMonthlySheet_(SpreadsheetApp.getActiveSpreadsheet(), p.year, p.month); } catch (e) { sh = null; }
+  try { sh = _findMonthlySheet_(_ss_(), p.year, p.month); } catch (e) { sh = null; }
   if (!sh) return { period: p, isCurrent: false, data: null, label: _aiMonthLabel_(p.month, p.year) };
   const d = _aiSheetData_({ sheet: sh.getName() });
   return { period: p, isCurrent: false, data: d, label: _aiMonthLabel_(p.month, p.year) };
@@ -3354,7 +3367,7 @@ function _aiFacts_(question, hintTopic, context) {
 
   if (!isCurrent) {
     try {
-      sheetForPeriod = _findMonthlySheet_(SpreadsheetApp.getActiveSpreadsheet(), period.year, period.month);
+      sheetForPeriod = _findMonthlySheet_(_ss_(), period.year, period.month);
     } catch (err) { sheetForPeriod = null; }
   }
 
@@ -4584,7 +4597,7 @@ function _poSaveTemplate_(ss, body) {
 }
 
 function handlePOAction_(action, body, user) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = _ss_();
   const lock = LockService.getScriptLock();
   try {
     if (!lock.tryLock(10000)) {

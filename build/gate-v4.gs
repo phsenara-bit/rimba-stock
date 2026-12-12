@@ -22,6 +22,19 @@ const G2_LOGIN_GLOBAL_MAX_FAILS = 25; // batas gabungan semua akun per 10 menit
 const G2_LOGIN_LOCK_SECONDS = 600;   // 10 menit
 const G2_VERSION = "4.0";
 
+/* ── resolver database (sheet dummy vs sheet asli) ─────────────────────────
+   Default: sheet tempat script terikat = sheet dummy untuk development.
+   Kalau Script Property DB_SPREADSHEET_ID terisi → sheet itulah database-nya
+   (sheet asli). Running real: isi property dengan ID sheet asli.
+   Rollback: hapus property-nya.
+   Akses ditolak → lempar error, JANGAN fallback diam-diam ke sheet dummy:
+   tulisan development yang nyasar ke production lebih bahaya dari gagal total. */
+function _ss_() {
+  const id = PropertiesService.getScriptProperties().getProperty("DB_SPREADSHEET_ID");
+  if (!id) return SpreadsheetApp.getActiveSpreadsheet();
+  return SpreadsheetApp.openById(id);
+}
+
 /* ── util respons ──────────────────────────────────────────────────────── */
 
 function _g2Json(obj) {
@@ -74,7 +87,7 @@ function _g2Users() {
     }
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = _ss_();
   let sheet = null;
   if (typeof getOrCreateUsersSheet === "function") {
     try {
@@ -407,7 +420,7 @@ function _g2HandlePinChange(user, body, action) {
     return _g2Json({ success: true, message: "PIN owner berhasil diperbarui." });
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = _ss_();
   const res = handleUpdateUserPinInSheet({ username: target, pin: newPin }, ss);
   _g2InvalidateUsers();
   return res;
@@ -492,7 +505,7 @@ function _g2HandleReadTransactions(e, user) {
 
   const rows = [];
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = _ss_();
     const sh = ss ? ss.getSheetByName("MUTASI_APP") : null;
     if (sh) {
       const last = sh.getLastRow();

@@ -9,7 +9,7 @@ const sb = {
   console: { log() {}, warn() {}, error() {} },
   SpreadsheetApp: { BorderStyle: { SOLID: "SOLID" } },
   Utilities: { formatDate: () => "2026-11-09 22:00:00" },
-  PropertiesService: {},
+  PropertiesService: { getScriptProperties: () => ({ getProperty: () => null, setProperty: () => {}, deleteProperty: () => {} }) },
   CacheService: {},
   ContentService: { MimeType: { JSON: "json" }, createTextOutput: (s) => ({ setMimeType: () => s }) },
   LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }

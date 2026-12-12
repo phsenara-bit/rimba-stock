@@ -4,7 +4,7 @@ const vm = require("vm");
 
 const src = fs.readFileSync("/home/xellium/rimba-stock/Code.gs", "utf8");
 
-const sandbox = { console: { log() {}, warn() {}, error() {} }, SpreadsheetApp: { BorderStyle: { SOLID: "SOLID", DASHED: "DASHED" } }, Utilities: {}, PropertiesService: {}, CacheService: {}, LockService: {}, ContentService: {} };
+const sandbox = { console: { log() {}, warn() {}, error() {} }, SpreadsheetApp: { BorderStyle: { SOLID: "SOLID", DASHED: "DASHED" } }, Utilities: {}, PropertiesService: { getScriptProperties: () => ({ getProperty: () => null, setProperty: () => {}, deleteProperty: () => {} }) }, CacheService: {}, LockService: {}, ContentService: {} };
 vm.createContext(sandbox);
 vm.runInContext(src, sandbox);
 

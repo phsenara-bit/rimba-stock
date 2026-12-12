@@ -472,7 +472,7 @@ function _aiSameItem_(a, b) {
 
 function _aiMutasi_(itemName, limit, month, year) {
   try {
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const ss = _ss_();
     if (!ss || typeof ss.getSheetByName !== "function") return [];
     const sh = ss.getSheetByName(SHEET_LOG_NAME);
     if (!sh) return [];
@@ -812,7 +812,7 @@ function _aiLoadPeriod_(p, curM, curY) {
     return { period: p, isCurrent: true, data: d, label: _aiMonthLabel_(p.month, p.year) };
   }
   let sh = null;
-  try { sh = _findMonthlySheet_(SpreadsheetApp.getActiveSpreadsheet(), p.year, p.month); } catch (e) { sh = null; }
+  try { sh = _findMonthlySheet_(_ss_(), p.year, p.month); } catch (e) { sh = null; }
   if (!sh) return { period: p, isCurrent: false, data: null, label: _aiMonthLabel_(p.month, p.year) };
   const d = _aiSheetData_({ sheet: sh.getName() });
   return { period: p, isCurrent: false, data: d, label: _aiMonthLabel_(p.month, p.year) };
@@ -1001,7 +1001,7 @@ function _aiFacts_(question, hintTopic, context) {
 
   if (!isCurrent) {
     try {
-      sheetForPeriod = _findMonthlySheet_(SpreadsheetApp.getActiveSpreadsheet(), period.year, period.month);
+      sheetForPeriod = _findMonthlySheet_(_ss_(), period.year, period.month);
     } catch (err) { sheetForPeriod = null; }
   }
 

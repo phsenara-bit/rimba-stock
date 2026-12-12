@@ -802,7 +802,7 @@ function _poSaveTemplate_(ss, body) {
 }
 
 function handlePOAction_(action, body, user) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = _ss_();
   const lock = LockService.getScriptLock();
   try {
     if (!lock.tryLock(10000)) {
