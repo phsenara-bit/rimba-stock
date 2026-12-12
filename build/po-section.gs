@@ -126,7 +126,8 @@ function _poEvent_(ss, poId, status, user, note) {
  * bertambah terus, tanpa batas ia jadi beban di setiap buka tab.
  */
 const PO_LOG_MAX_ROWS = 3000;
-const PO_LOG_MAX_PER_PO = 40;
+// 12 cukup: satu PO normal hanya 4 kejadian (minta → setuju → kirim → terima).
+const PO_LOG_MAX_PER_PO = 12;
 
 function _poReadEvents_(ss, wanted) {
   const sh = ss.getSheetByName(SHEET_PO_EVENT_NAME);
@@ -142,7 +143,8 @@ function _poReadEvents_(ss, wanted) {
     if (!id) return;
     if (wanted && !wanted[id]) return;
     if (!byId[id]) byId[id] = [];
-    if (byId[id].length >= PO_LOG_MAX_PER_PO) return;
+    // Saat penuh, buang yang paling lama — yang relevan adalah status terakhir.
+    if (byId[id].length >= PO_LOG_MAX_PER_PO) byId[id].shift();
     byId[id].push({
       at: String(r[1] instanceof Date ? Utilities.formatDate(r[1], "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss") : r[1] || ""),
       status: String(r[2] || ""),

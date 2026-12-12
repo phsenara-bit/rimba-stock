@@ -9,6 +9,13 @@
   <meta name="theme-color" content="#1b5e20">
   <title>Rimba Alam · Stok</title>
   <link rel="manifest" href="manifest.json?v=4.2">
+
+  <!-- Percepat permintaan pertama ke Apps Script: DNS + TLS sudah dibuka
+       sebelum fetch dijalankan (hemat ±120 ms per sesi). -->
+  <link rel="preconnect" href="https://script.google.com" crossorigin>
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="dns-prefetch" href="https://script.google.com">
+  <link rel="dns-prefetch" href="https://script.googleusercontent.com">
   <style>
 /* ═══════════════════════════════════════════════════════════════
    RIMBA ALAM — Mobile Stock App Stylesheet
