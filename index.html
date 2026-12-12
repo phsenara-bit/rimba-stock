@@ -17543,7 +17543,9 @@ if (typeof document !== "undefined") {
   }
 
   function load() {
-    return api("listpo").then(function (res) {
+    // Lewat prefetch() supaya permintaan yang sedang berjalan dipakai bersama
+    // (dulu: beranda menembak listpo, lalu tab PO menembak listpo LAGI).
+    return prefetch().then(function (res) {
       if (res && res.success) {
         S.pos = res.pos || [];
         S.suppliers = res.suppliers || [];
