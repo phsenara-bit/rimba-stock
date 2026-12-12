@@ -17657,12 +17657,18 @@ if (typeof document !== "undefined") {
       renderList();
     }
 
+    // Sangat segar (< 30 dtk): cukup render dari memori, jangan ganggu server.
+    // Masih segar tapi > 30 dtk: tampilkan dulu dari cache, lalu perbarui di
+    // latar — supaya perubahan status dari admin tetap sampai tanpa menunggu.
+    var veryFresh = cached && cached.data && (Date.now() - cached.at) < 30000;
+    if (veryFresh) { renderList(); return; }
+
     load().then(function (res) {
       var box = document.getElementById("poList");
       if (!box) return;
       if (!res || !res.success) {
         // Kalau cache sudah ditampilkan, jangan timpa dengan pesan error.
-        if (!fresh && !cached) {
+        if (!cached) {
           box.innerHTML = '<div style="text-align:center;padding:24px;color:#b91c1c;font-size:.82rem;">' + esc((res && res.message) || "Gagal memuat PO.") + '</div>';
         }
         return;
