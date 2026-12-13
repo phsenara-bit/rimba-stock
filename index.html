@@ -13904,7 +13904,7 @@ const App = (() => {
             <button class="chip hist-date-chip ${historyStartDate === todayStr && historyEndDate === todayStr ? 'active' : ''}" id="preset_TODAY" onclick="App.setHistoryDatePreset('TODAY')" style="padding:3px 8px; font-size:.72rem;">Hari Ini</button>
             <button class="chip hist-date-chip" id="preset_7DAYS" onclick="App.setHistoryDatePreset('7DAYS')" style="padding:3px 8px; font-size:.72rem;">7 Hari</button>
             <button class="chip hist-date-chip" id="preset_MONTH" onclick="App.setHistoryDatePreset('MONTH')" style="padding:3px 8px; font-size:.72rem;">Bulan Ini</button>
-            <button class="chip hist-date-chip ${!historyStartDate && !historyEndDate ? 'active' : ''}" id="preset_ALL" onclick="App.setHistoryDatePreset('ALL')" style="padding:3px 8px; font-size:.72rem;">Semua</button>
+            <button class="chip hist-date-chip ${_isCustomDateRange() ? 'active' : ''}" id="preset_CUSTOM" onclick="document.getElementById('histStartDate')?.focus()" style="padding:3px 8px; font-size:.72rem;">Custom</button>
           </div>
         </div>
 
@@ -13973,6 +13973,7 @@ const App = (() => {
     document.getElementById("histAll")?.classList.toggle("active", type === "ALL");
     document.getElementById("histIn")?.classList.toggle("active", type === "IN");
     document.getElementById("histOut")?.classList.toggle("active", type === "OUT");
+    document.getElementById("histSpoil")?.classList.toggle("active", type === "SPOIL");
     applyHistoryFilters();
   }
 
@@ -14012,6 +14013,22 @@ const App = (() => {
     applyHistoryFilters();
   }
 
+  // Rentang tanggal "custom" = diisi manual & tidak cocok preset mana pun
+  // (Hari Ini / 7 Hari / Bulan Ini), dan tidak kosong (kosong = tampil semua).
+  // Dipakai buat state awal chip Custom saat re-render.
+  function _isCustomDateRange() {
+    const s = historyStartDate, e = historyEndDate;
+    if (!s && !e) return false;
+    const today = _localIsoDate();
+    if (s === today && e === today) return false;
+    const past = _localIsoDate(new Date(Date.now() - 6 * 24 * 60 * 60 * 1000));
+    if (s === past && e === today) return false;
+    const now = new Date();
+    const first = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
+    if (s === first && e === today) return false;
+    return true;
+  }
+
   function handleHistoryDateChange() {
     const startInput = document.getElementById("histStartDate");
     const endInput = document.getElementById("histEndDate");
@@ -14019,6 +14036,10 @@ const App = (() => {
     historyStartDate = startInput ? startInput.value : "";
     historyEndDate = endInput ? endInput.value : "";
     document.querySelectorAll(".hist-date-chip").forEach(c => c.classList.remove("active"));
+    // Tanggal diisi manual → nyalakan chip Custom (kosong = tampil semua, tanpa chip).
+    if (historyStartDate || historyEndDate) {
+      document.getElementById("preset_CUSTOM")?.classList.add("active");
+    }
     applyHistoryFilters();
   }
 

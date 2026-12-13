@@ -172,6 +172,51 @@ console.log("\n=== 5. Tanggal tak terbaca tidak mengosongkan seluruh daftar ==="
   ok("tidak ada error konsol", errors.length === 0, errors);
 }
 
+// ── 5b. Spec 13 Des: tombol Spoil menyala + chip tanggal "Custom" ────────
+console.log("\n=== 5b. Spoil nyala & chip tanggal Custom ===");
+{
+  const { window, errors } = boot();
+  call("navigateTo('history')", () => window.App.navigateTo("history"));
+
+  // (1) Tombol Spoil harus dapat class 'active' saat dipilih — dulu terlewat di filterHistory.
+  call("filterHistory('SPOIL')", () => window.App.filterHistory("SPOIL"));
+  const spoilBtn = window.document.getElementById("histSpoil");
+  ok("tombol Spoil menyala (active) saat dipilih", !!spoilBtn && spoilBtn.classList.contains("active"), spoilBtn && spoilBtn.className);
+  const allBtn = window.document.getElementById("histAll");
+  ok("tombol Semua padam saat Spoil dipilih", !!allBtn && !allBtn.classList.contains("active"));
+  call("filterHistory('IN')", () => window.App.filterHistory("IN"));
+  ok("tombol Spoil padam saat tipe lain dipilih", !!spoilBtn && !spoilBtn.classList.contains("active"));
+
+  // (2) Chip tanggal 'Semua' diganti 'Custom'.
+  ok("chip tanggal 'Semua' (preset_ALL) sudah tidak ada", !window.document.getElementById("preset_ALL"));
+  const customChip = window.document.getElementById("preset_CUSTOM");
+  ok("chip tanggal 'Custom' ada", !!customChip && customChip.textContent.trim() === "Custom", customChip && customChip.textContent.trim());
+
+  // (3) Isi rentang tanggal manual → chip Custom menyala.
+  window.document.getElementById("histStartDate").value = "2026-11-05";
+  window.document.getElementById("histEndDate").value = "2026-11-20";
+  call("handleHistoryDateChange (manual)", () => window.App.handleHistoryDateChange());
+  ok("chip Custom menyala saat tanggal diisi manual", !!customChip && customChip.classList.contains("active"), customChip && customChip.className);
+
+  // (4) Re-render: rentang custom harus tetap nyala (state awal via _isCustomDateRange).
+  call("render ulang history", () => window.App.navigateTo("history"));
+  const customChip2 = window.document.getElementById("preset_CUSTOM");
+  ok("chip Custom tetap nyala setelah re-render (rentang custom)", !!customChip2 && customChip2.classList.contains("active"), customChip2 && customChip2.className);
+
+  // (5) Kosongkan tanggal → tampil semua, chip Custom padam.
+  window.document.getElementById("histStartDate").value = "";
+  window.document.getElementById("histEndDate").value = "";
+  call("handleHistoryDateChange (kosong)", () => window.App.handleHistoryDateChange());
+  ok("chip Custom padam saat tanggal dikosongkan (tampil semua)", !!customChip2 && !customChip2.classList.contains("active"));
+
+  // (6) Klik preset 'Hari Ini' → chip Custom padam, preset_TODAY nyala.
+  call("setHistoryDatePreset('TODAY')", () => window.App.setHistoryDatePreset("TODAY"));
+  ok("chip Custom padam saat preset Hari Ini diklik", !!customChip2 && !customChip2.classList.contains("active"));
+  const todayChip = window.document.getElementById("preset_TODAY");
+  ok("chip Hari Ini menyala saat preset TODAY diklik", !!todayChip && todayChip.classList.contains("active"));
+  ok("tidak ada error konsol", errors.length === 0, errors);
+}
+
 // ── 6. Simpan transaksi memakai tanggal lokal ────────────────────────────
 console.log("\n=== 6. Submit transaksi tetap jalan & tanggal lokal terpakai ===");
 (async () => {
