@@ -199,7 +199,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const txt = dlg.textContent;
     ok("detail memuat 3 langkah status", dlg.querySelectorAll(".po-body > div").length >= 3);
     ok("detail menyebut pembuat PO", txt.indexOf("Chef Rina") !== -1);
-    ok("detail menyebut admin penyetuju", txt.indexOf("Ragil") !== -1 && txt.indexOf("(Admin)") !== -1, txt.slice(0, 200));
+    ok("detail menyebut pelaku (nama saja, tanpa (Admin))", txt.indexOf("Ragil") !== -1 && txt.indexOf("(Admin)") === -1, txt.slice(0, 200));
     ok("detail memuat waktu perubahan", /12 Des 2026 \d{2}:\d{2}/.test(txt), txt.slice(0, 200));
     ok("detail menyebut pengiriman ke supplier", txt.indexOf("Dikirim ke Pasar BSD") !== -1);
     ok("tidak ada error konsol", errors.length === 0, errors);
@@ -219,7 +219,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     window.PO.openDetail("PO-20261212-01");
     const txt = window.document.getElementById("poDialog").textContent;
     ok("detail staf tanpa supplier di daftar barang", txt.indexOf("Pasar BSD") === -1);
-    ok("detail staf tetap menampilkan pelaku status", txt.indexOf("Ragil") !== -1 && txt.indexOf("(Admin)") !== -1);
+    ok("detail staf tetap menampilkan pelaku (nama saja, tanpa (Admin))", txt.indexOf("Ragil") !== -1 && txt.indexOf("(Admin)") === -1);
     ok("tidak ada error konsol", errors.length === 0, errors);
 
     // Staf bisa batalkan PO sendiri selama masih PENDING

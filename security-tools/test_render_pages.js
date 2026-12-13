@@ -57,7 +57,7 @@ function boot(opts) {
       window.alert = () => {};
       window.localStorage.setItem("rimba_alam_transactions_v8", JSON.stringify(o.txns || BASE_TXNS));
       window.localStorage.setItem("rimba_alam_gas_url_v4", "");
-      window.sessionStorage.setItem("rimba_alam_session", JSON.stringify({
+      window.sessionStorage.setItem("rimba_alam_session", JSON.stringify(o.session || {
         username: "ragil", name: "Ragil", role: "admin", division: "ADMIN",
         divisions: ["KITCHEN", "BAR", "PASTRY", "LAINNYA"], loginAt: new Date().toISOString(),
       }));
@@ -215,6 +215,35 @@ console.log("\n=== 5b. Spoil nyala & chip tanggal Custom ===");
   const todayChip = window.document.getElementById("preset_TODAY");
   ok("chip Hari Ini menyala saat preset TODAY diklik", !!todayChip && todayChip.classList.contains("active"));
   ok("tidak ada error konsol", errors.length === 0, errors);
+}
+
+// ── 5c. Spec 13 Des: nama saja (tanpa (Admin)) + transaksi owner hidden ──
+console.log("\n=== 5c. Nama saja + transaksi owner disembunyikan ===");
+{
+  const txns = BASE_TXNS.concat([
+    { id: "T-PO", itemId: 1, itemName: "Beras", type: "IN", qty: 5, unit: "Kg", date: TODAY, time: "07:00:00", staff: "Ragil", division: "KITCHEN", notes: "Penerimaan PO-20261212-01" },
+    { id: "T-OWN", itemId: 1, itemName: "Beras", type: "IN", qty: 5, unit: "Kg", date: TODAY, time: "08:00:00", staff: "Owner", division: "KITCHEN", notes: "tes owner", byOwner: true },
+  ]);
+
+  // Admin (non-owner): transaksi owner tersembunyi; baris PO pakai nama saja.
+  const { window, errors } = boot({ txns });
+  call("navigateTo('history') (admin)", () => window.App.navigateTo("history"));
+  ok("riwayat admin menyembunyikan transaksi owner", rowsOf(window) === 5, rowsOf(window));
+  const htmlList = (window.document.getElementById("historyList") || {}).innerHTML || "";
+  ok("baris PO menerima ditampilkan", htmlList.includes("PO-20261212-01"));
+  ok("baris PO TANPA label (Admin)/(Staf)", !htmlList.includes("(Admin)") && !htmlList.includes("(Staf)"), htmlList.slice(0, 200));
+  const sel = window.document.getElementById("histStaffSelect");
+  const optTexts = sel ? Array.from(sel.options).map(o => o.textContent) : [];
+  ok("filter karyawan admin tidak memuat 'Owner'", !optTexts.some(t => /owner/i.test(t)), optTexts);
+
+  // Owner: transaksi owner kelihatan, tapi namanya tetap tak masuk filter karyawan.
+  const { window: w2 } = boot({ txns, session: { username: "satian", name: "Owner", role: "owner", division: "ADMIN", divisions: ["KITCHEN", "BAR", "PASTRY", "LAINNYA"], loginAt: new Date().toISOString() } });
+  call("navigateTo('history') (owner)", () => w2.App.navigateTo("history"));
+  ok("riwayat owner menampilkan transaksi owner", rowsOf(w2) === 6, rowsOf(w2));
+  const sel2 = w2.document.getElementById("histStaffSelect");
+  const optTexts2 = sel2 ? Array.from(sel2.options).map(o => o.textContent) : [];
+  ok("filter karyawan owner juga tanpa 'Owner'", !optTexts2.some(t => /owner/i.test(t)), optTexts2);
+  ok("tidak ada error konsol (5c)", errors.length === 0, errors);
 }
 
 // ── 6. Simpan transaksi memakai tanggal lokal ────────────────────────────

@@ -534,6 +534,10 @@ function _g2HandleReadTransactions(e, user) {
         const start = Math.max(2, last - limit + 1);
         const n = last - start + 1;
         const vals = sh.getRange(start, 1, n, 12).getValues();
+        // Nama owner (Script Properties) → tandai transaksi buatan owner supaya
+        // bisa disembunyikan dari pengguna lain di frontend (tetap tampil di akun owner).
+        const _owner = _g2Owner();
+        const _ownerName = _owner ? String(_owner.name || "").trim().toLowerCase() : "";
         for (let i = 0; i < vals.length; i++) {
           const r = vals[i];
           const id = _g2Str(r[0]);
@@ -557,6 +561,7 @@ function _g2HandleReadTransactions(e, user) {
             time: whenTime,
             division: _g2Str(r[2]).toUpperCase(),
             staff: _g2Str(r[3]),
+            byOwner: !!_ownerName && _g2Str(r[3]).trim().toLowerCase() === _ownerName,
             itemId: _g2Str(r[4]),
             itemName: _g2Str(r[5]),
             unit: _g2Str(r[6]),

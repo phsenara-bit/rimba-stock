@@ -9385,6 +9385,21 @@ const DataService = (() => {
   /**
    * Hitung ringkasan statistik operasional dan finansial stok
    */
+  // Transaksi yang boleh dilihat user saat ini. Transaksi buatan akun owner
+  // (pengecekan/testing) disembunyikan dari pengguna lain, tapi tetap tampil
+  // di akun owner. Flag `byOwner` dihitung backend dari OWNER_NAME.
+  function _visibleTransactions() {
+    let isOwnerView = false;
+    try {
+      if (typeof AuthService !== "undefined" && typeof AuthService.getCurrentUser === "function") {
+        const u = AuthService.getCurrentUser();
+        isOwnerView = !!(u && (u.role === "owner" || String(u.username || "").toLowerCase() === "satian"));
+      }
+    } catch (e) {}
+    if (isOwnerView) return _transactions;
+    return _transactions.filter(function (t) { return !t.byOwner; });
+  }
+
   function getDashboardStats() {
     const today = new Date().toISOString().split("T")[0];
     
@@ -9398,7 +9413,7 @@ const DataService = (() => {
     let totalSpoilQty = 0;
     let totalRupiahSpoil = 0;
 
-    _transactions.forEach(t => {
+    _visibleTransactions().forEach(t => {
       // Lewati transaksi audit edit data barang yang qty-nya 0
       if (t.type === "EDIT_ITEM") return;
 
@@ -9793,7 +9808,7 @@ const DataService = (() => {
    * Filter riwayat transaksi secara fleksibel: tipe, rentang tanggal, staf
    */
   function getFilteredTransactions({ type = "ALL", startDate = null, endDate = null, staff = "ALL", limit = 300 } = {}) {
-    let list = _transactions;
+    let list = _visibleTransactions();
 
     // Riwayat dibatasi divisi akun: Kitchen tidak melihat transaksi Bar, dst.
     // Admin/superadmin/owner tetap melihat semua.
@@ -9868,7 +9883,8 @@ const DataService = (() => {
     }
 
     // 2. Gabungkan nama-nama PIC yang tercatat di riwayat transaksi mutasi
-    _transactions.forEach(t => {
+    _visibleTransactions().forEach(t => {
+      if (t.byOwner) return;   // akun owner tidak pernah muncul di filter karyawan (spec 13 Des)
       const s = (t.staff || "").trim();
       if (s && s.toLowerCase() !== "super admin") {
         staffSet.add(s);
@@ -14141,9 +14157,8 @@ const App = (() => {
       // Ekstrak PO ID dari catatan (bisa ada "(diterima oleh X)" di belakang)
       const poMatch = String(txn.notes || "").match(/^Penerimaan\s+(PO-\d{8}-\d+)/i);
       const poId = poMatch ? poMatch[1] : "PO";
-      const roleName = staffRoleLabel(txn.staff);
-      detailDesc = `<strong>${esc(poId)}</strong> · diterima oleh <strong>${esc(txn.staff || "Admin")}</strong>` +
-        (roleName ? ` <span style="color:var(--on-surface-variant);">(${roleName})</span>` : "");
+      // Nama saja — kategori akun (Admin/Staf) TIDAK ditampilkan (spec 13 Des).
+      detailDesc = `<strong>${esc(poId)}</strong> · diterima oleh <strong>${esc(txn.staff || "Admin")}</strong>`;
     } else {
       detailDesc = `${esc(txn.staff)} · ${esc(txn.notes)}`;
     }
@@ -17879,13 +17894,13 @@ if (typeof document !== "undefined") {
 
     var steps = evs.map(function (e) {
       var color = STATUS_COLOR[e.status] || "#64748b";
-      var rl = roleLabel(e.role);
+      // Nama saja — kategori akun (Admin/Staf) TIDAK ditampilkan (spec 13 Des).
       return '<div style="display:flex;gap:10px;padding:8px 0;border-bottom:1px dashed #b9b2c6;">' +
         '<span style="font-size:1.05rem;line-height:1;">' + roleIcon(e.status) + '</span>' +
         '<div style="flex:1;min-width:0;">' +
           '<div style="font-size:.8rem;font-weight:800;color:' + color + ';">' + (STATUS_LABEL[e.status] || e.status) +
             '<span style="font-weight:600;color:var(--on-surface-variant);font-size:.7rem;"> · ' + fmtDateTime(e.at) + '</span></div>' +
-          '<div style="font-size:.74rem;">oleh <strong>' + esc(e.by || "-") + '</strong>' + (rl ? ' <span style="color:var(--on-surface-variant);">(' + rl + ')</span>' : '') + '</div>' +
+          '<div style="font-size:.74rem;">oleh <strong>' + esc(e.by || "-") + '</strong></div>' +
           (detailNote(e, admin) ? '<div style="font-size:.7rem;color:var(--on-surface-variant);">' + esc(detailNote(e, admin)) + '</div>' : '') +
         '</div>' +
       '</div>';
