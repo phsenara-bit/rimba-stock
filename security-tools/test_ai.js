@@ -228,13 +228,13 @@ console.log("\n=== 6. Guard input & error ===");
   ok("tidak membocorkan detail internal", !/Sheet hilang/.test(err.message), err.message);
 }
 
-console.log("\n=== 7. Akses khusus admin ===");
+console.log("\n=== 7. Akses Mirim (semua akun login) ===");
 {
   const ctx = makeCtx(buildFakeData());
   vm.runInContext("_aiCall_ = function(p){ return 'ok'; };", ctx);
   const deny = (u) => JSON.parse(vm.runInContext("handleAskAI_", ctx)({ parameter: { q: "stok ayam" } }, u, null).getContent());
   const staff = deny({ username: "chef", role: "staff" });
-  ok("staff ditolak FORBIDDEN", staff.success === false && staff.code === "FORBIDDEN", JSON.stringify(staff));
+  ok("staff boleh pakai Mirim", staff.success === true, JSON.stringify(staff).slice(0, 120));
   const noRole = deny({ username: "x" });
   ok("tanpa role ditolak", noRole.success === false && noRole.code === "FORBIDDEN");
   const adm = deny({ username: "adm", role: "admin" });

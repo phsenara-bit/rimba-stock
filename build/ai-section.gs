@@ -1,5 +1,5 @@
 // ═════════════════════ BAGIAN 3: ASISTEN "MIRIM" (TANYA STOK) ═════════════════════
-// Mirim hanya menjawab soal data stok Rimba Alam, dan hanya untuk akun admin.
+// Mirim menjawab soal data stok/PO Rimba Alam + tutorial cara pakai, untuk semua akun yang login.
 // Semua fungsi berawalan _ai agar tidak bentrok dengan kode v3.2.
 //
 // Konfigurasi lewat Script Properties (Project Settings > Script Properties):
@@ -95,11 +95,11 @@ function _aiError_(code, message) {
   return _aiJson_({ success: false, code: code, message: message });
 }
 
-// Mirim khusus admin (admin / superadmin / owner). Dicek dua kali: di router
-// dan di pintu masuk ini, supaya tidak bisa dilewati lewat jalur mana pun.
+// Mirim terbuka untuk SEMUA akun yang login (staff, admin, owner). Dicek dua kali:
+// di router dan di pintu masuk ini, supaya tidak bisa dilewati lewat jalur mana pun.
 function _aiIsAllowed_(user) {
   if (!user || !user.role) return false;
-  return _g2IsPrivileged(user.role);
+  return true;
 }
 
 // Status Mirim untuk diagnosa: hanya boolean + nama model + error terakhir
@@ -317,7 +317,7 @@ function _aiCacheSeconds_(question) {
 // ── Pintu masuk ────────────────────────────────────────────────────
 function handleAskAI_(e, user, payload) {
   if (!_aiIsAllowed_(user)) {
-    return _aiError_("FORBIDDEN", "Mirim khusus untuk akun admin.");
+    return _aiError_("FORBIDDEN", "Login dulu untuk memakai Mirim.");
   }
 
   const params = (e && e.parameter) || {};

@@ -17249,22 +17249,19 @@ if (typeof document !== "undefined") {
   }
 
   /* ── Buka / tutup ────────────────────────────────────────────── */
-  // Mirim khusus admin. Server juga menolak akun non-admin, ini hanya lapisan UI.
+  // Mirim terbuka untuk SEMUA akun yang login (staff, admin, owner). Server juga
+  // memeriksa sesi; ini hanya lapisan UI.
   function canUseMirim() {
     try {
-      if (window.AuthService && typeof window.AuthService.isAdmin === "function") {
-        return !!window.AuthService.isAdmin();
-      }
       var u = (window.AuthService && window.AuthService.getCurrentUser) ? window.AuthService.getCurrentUser() : null;
-      return !!(u && (u.role === "admin" || u.role === "superadmin" || u.role === "owner"));
+      return !!(u && u.role);
     } catch (e) { return false; }
   }
 
   function open() {
     if (!canUseMirim()) {
-      var me = (window.AuthService && window.AuthService.getCurrentUser) ? window.AuthService.getCurrentUser() : null;
       if (window.App && window.App.showToast) {
-        window.App.showToast(me ? "Mirim khusus admin. Akun kamu belum punya akses." : "Login dulu untuk memakai Mirim.", "error");
+        window.App.showToast("Login dulu untuk memakai Mirim.", "error");
       }
       return;
     }
