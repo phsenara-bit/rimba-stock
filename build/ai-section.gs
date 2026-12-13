@@ -971,7 +971,94 @@ function _aiRangeFacts_(question, range, months, topN) {
   };
 }
 
+/* ── Topik PO (Purchase Order) ──────────────────────────────────────────
+   Mirim boleh membaca data PO. Pertanyaan PO → baca PO_APP lewat _poList_
+   (sumber kebenaran yang sama dengan tab PO) → rangkum jadi FAKTA. */
+function _aiIsPoQuestion_(q) {
+  const s = String(q || "");
+  // "PO" sebagai kata utuh (menangkap "PO-2026..." juga), purchase order,
+  // pesanan, atau order/permintaan/request barang.
+  return /\bpo\b/i.test(s) || /purchase\s*order/i.test(s) || /pesanan/i.test(s) ||
+    /\border\s+barang/i.test(s) || /permintaan\s+barang/i.test(s) || /request\s+barang/i.test(s);
+}
+
+const _AI_PO_MAX = 15;
+
+function _aiPoFacts_(question) {
+  const tz = "Asia/Jakarta";
+  const now = new Date();
+  const curD = parseInt(Utilities.formatDate(now, tz, "dd"), 10);
+  const curM = parseInt(Utilities.formatDate(now, tz, "MM"), 10);
+  const curY = parseInt(Utilities.formatDate(now, tz, "yyyy"), 10);
+  const today = curD + " " + _aiMonthLabel_(curM, curY);
+
+  const base = {
+    sheetName: "PO_APP", dayElapsed: 0, mode: "po", topic: "Purchase Order",
+    matchedItems: 0, period: "", isCurrent: true, periodInherited: false,
+    today: today, text: ""
+  };
+
+  let list;
+  try {
+    // Mirim hanya admin → role admin = lihat semua PO + supplier.
+    list = _poList_(_ss_(), null, { role: "admin", divisions: [] });
+  } catch (err) {
+    base.text = "DATA PO GAGAL DIBACA: " + (err && err.message ? err.message : String(err)) +
+      "\nSampaikan bahwa data PO sedang tidak bisa dibaca sekarang.";
+    return base;
+  }
+
+  const pos = (list && list.pos) || [];
+  const statusLabel = {
+    PENDING: "MENUNGGU PERSETUJUAN",
+    APPROVED: "DISETUJUI (SIAP DIKIRIM)",
+    SENT: "DIKIRIM KE SUPPLIER",
+    RECEIVED: "DITERIMA (STOK MASUK)",
+    CANCELLED: "DIBATALKAN"
+  };
+  const tally = { PENDING: 0, APPROVED: 0, SENT: 0, RECEIVED: 0, CANCELLED: 0 };
+  pos.forEach(function (p) { if (tally[p.status] !== undefined) tally[p.status]++; });
+
+  const lines = [];
+  pos.slice(0, _AI_PO_MAX).forEach(function (p, idx) {
+    const items = (p.lines || []).map(function (l) {
+      return l.item + " " + _aiNum_(l.qtyApproved || l.qty) + " " + (l.unit || "");
+    });
+    let itemText = items.slice(0, 6).join(", ");
+    if (items.length > 6) itemText += ", dan " + (items.length - 6) + " barang lain";
+    const sups = [];
+    (p.lines || []).forEach(function (l) {
+      if (l.supplier && sups.indexOf(l.supplier) === -1) sups.push(l.supplier);
+    });
+    lines.push((idx + 1) + ". " + p.poId + " | tgl " + (p.date || "-") +
+      " | divisi " + (p.division || "-") + " | pemohon " + (p.requester || "-") +
+      " | status " + (statusLabel[p.status] || p.status) +
+      " | barang: " + (itemText || "-") +
+      (sups.length ? " | supplier: " + sups.join(", ") : ""));
+  });
+
+  const ringkasan = "RINGKASAN STATUS: " + tally.PENDING + " PO menunggu persetujuan, " +
+    tally.APPROVED + " PO sudah disetujui (siap dikirim), " + tally.SENT + " PO sudah dikirim, " +
+    tally.RECEIVED + " PO sudah diterima, " + tally.CANCELLED + " PO dibatalkan.";
+
+  base.matchedItems = pos.length;
+  base.text =
+    "TOPIK DATA: Purchase Order (PO) Rimba Alam — bukan stok.\n" +
+    "HARI INI: " + today + ".\n" +
+    ringkasan + "\n" +
+    (pos.length
+      ? "DAFTAR PO (terbaru dulu" + (pos.length > _AI_PO_MAX ? ", " + _AI_PO_MAX + " dari total " + pos.length : "") + "):\n" + lines.join("\n")
+      : "Belum ada PO sama sekali.") + "\n" +
+    "KETERANGAN STATUS: MENUNGGU PERSETUJUAN = belum disetujui admin; DISETUJUI = sudah oke & siap dikirim; DIKIRIM = sudah dikirim ke supplier; DITERIMA = barang sudah datang (stok bertambah); DIBATALKAN = batal. Jawab hanya dari daftar ini.";
+  base.note = "Ini data Purchase Order (PO). Jawab pertanyaan PO dari blok di atas.";
+  return base;
+}
+
 function _aiFacts_(question, hintTopic, context) {
+  // Pertanyaan tentang PO → mode PO (baca PO_APP), bukan mode stok.
+  if (_aiIsPoQuestion_(question) || _aiIsPoQuestion_(String(hintTopic || ""))) {
+    return _aiPoFacts_(question);
+  }
   const now = new Date();
   const qMemory = context && Array.isArray(context.questionMemory) ? _aiSanitizeMemory_(context.questionMemory) : [];
   const resolved = _aiResolveContext_(question, hintTopic, qMemory);
@@ -1215,7 +1302,7 @@ function _aiFacts_(question, hintTopic, context) {
 // ── Prompt ─────────────────────────────────────────────────────────
 function _aiPrompt_(facts, question, history, lastTopic, questionMemory) {
   const sys =
-    "Kamu Mirim, asisten stok restoran Rimba Alam. " +
+    "Kamu Mirim, asisten stok dan purchase order (PO) restoran Rimba Alam. " +
     "Gaya bicara: hangat dan ceria seperti agen staf yang sedang melayani, TANPA sapaan pembuka. " +
     "Pakai bahasa Indonesia santai tapi sopan. Boleh 1-2 emoji yang relevan (jangan berlebihan, jangan tiap kalimat). " +
     "Jawaban maksimal 4 kalimat pendek.\n" +
@@ -1225,9 +1312,9 @@ function _aiPrompt_(facts, question, history, lastTopic, questionMemory) {
     "ATURAN KETAT:\n" +
     "1. Kamu menjawab SEMUA pertanyaan yang jawabannya ada di FAKTA atau bisa dihitung dari FAKTA. Itu termasuk: stok terkini, riwayat mutasi, nilai aset, " +
     "harga satuan, daftar/katalog barang, jumlah barang, nama divisi/kategori, barang kritis, kenapa minus, siapa yang input, catatan/alasan input, " +
-    "barang paling banyak masuk/keluar, peringkat, rata-rata pemakaian, total IN/OUT per rentang tanggal, perbandingan antar tanggal/bulan/periode, dan rekap apa pun dari data stok. " +
+    "barang paling banyak masuk/keluar, peringkat, rata-rata pemakaian, total IN/OUT per rentang tanggal, perbandingan antar tanggal/bulan/periode, rekap apa pun dari data stok, DAN purchase order/PO (pesanan barang ke supplier: statusnya, siapa yang pesan, barang apa saja beserta qty, dan supplernya). " +
     "Jangan menolak pertanyaan data hanya karena kalimatnya tidak sama dengan daftar ini — selama jawabannya bisa diambil dari FAKTA, jawab. " +
-    "Hanya tolak yang benar-benar BUKAN soal stok Rimba Alam: pengetahuan umum, koding, opini, resep/masakan, curhat, berita, atau obrolan pribadi. " +
+    "Hanya tolak yang benar-benar BUKAN soal stok atau PO Rimba Alam: pengetahuan umum, koding, opini, resep/masakan, curhat, berita, atau obrolan pribadi. " +
     "Contoh penolakan: 'Aduh, itu di luar jangkauanku ya 🙏 Aku cuma bisa bantu soal stok Rimba Alam.'\n" +
     "2. Kalau FAKTA tidak memuat sebuah rincian, jangan menolak pertanyaannya — jawab bagian yang ada, lalu sebutkan rincian mana yang belum tercatat. " +
     "Bedakan 'di luar topik' (tolak) dengan 'datanya tidak ada di FAKTA' (tetap jawab sebisanya, jangan bilang di luar topik).\n" +
