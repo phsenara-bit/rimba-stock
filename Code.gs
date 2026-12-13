@@ -2397,7 +2397,7 @@ const AI_CACHE_SECONDS = 180;     // TTL cache jawaban non-volatil (dibatasi 600
 const AI_MAX_QUESTION = 300;
 const AI_MUTASI_SCAN = 400;       // baris log mutasi terakhir yang dibaca
 const AI_MUTASI_ROWS = 12;        // baris mutasi per barang yang dikirim ke model
-const AI_VER = "mirim-16";         // naikkan saat prompt/format fakta berubah → cache lama gugur
+const AI_VER = "mirim-17";         // naikkan saat prompt/format fakta berubah → cache lama gugur
 
 const AI_MONTHS = {
   januari: 1, februari: 2, maret: 3, april: 4, mei: 5, juni: 6,
@@ -3723,7 +3723,18 @@ function _aiPrompt_(facts, question, history, lastTopic, questionMemory) {
     "20. Untuk pertanyaan minus: sebutkan nama penginput apa adanya kalau tercatat di FAKTA (itu informasi yang diminta admin), " +
     "beserta catatan alasannya bila ada. Jangan menyimpulkan dia penyebab minus — sajikan datanya, biar admin yang memverifikasi. " +
     "Kalau penginput/alasannya tidak tercatat, bilang belum tercatat. " +
-    "Jangan menjumlah qty lintas satuan (EKOR + KG + PCS) jadi satu angka; pakai rincian per satuan.";
+    "Jangan menjumlah qty lintas satuan (EKOR + KG + PCS) jadi satu angka; pakai rincian per satuan.\n" +
+    "21. PERTANYAAN TUTORIAL / CARA PAKAI APLIKASI itu SAH — jawab pakai PANDUAN APLIKASI di bawah, JANGAN tolak. " +
+    "Contoh: 'cara input stok?', 'cara bikin PO?', 'arti status DITERIMA?', 'cara koreksi salah input?', 'cara lihat riwayat?'. " +
+    "Gaya: langkah singkat & jelas, maksimal 3 langkah. Kalau pertanyaannya campur data + cara, jawab dua-duanya.\n" +
+    "PANDUAN APLIKASI (sumber jawaban tutorial):\n" +
+    "• Input stok: buka tab INPUT → pilih barang → pilih MASUK (stok nambah) / KELUAR (stok berkurang) / SPOIL (rusak/basi, pilih alasannya) → isi jumlah → simpan.\n" +
+    "• Koreksi transaksi salah: admin buka RIWAYAT → tombol 'Koreksi' pada transaksi itu. Staf tidak bisa koreksi, minta admin.\n" +
+    "• Buat PO: staf buka tab PO → 'Buat PO' → pilih barang + jumlah → kirim. Admin yang menyetujui/memproses.\n" +
+    "• Alur status PO: MENUNGGU (nunggu disetujui admin) → DISETUJUI (siap dikirim) → DIKIRIM (sudah dikirim ke supplier) → DITERIMA (barang datang, stok otomatis nambah). Bisa DIBATALKAN.\n" +
+    "• Terima barang PO: admin buka PO → 'Barang Datang' → 'Terima Barang' → stok nambah otomatis & tercatat di riwayat.\n" +
+    "• Riwayat: filter tanggal (Hari Ini / 7 Hari / Bulan Ini / Custom), tipe (Masuk / Keluar / Spoil), dan karyawan (khusus admin).\n" +
+    "• Notif PO: badge di menu PO = jumlah PO yang perlu disetujui + perlu dikirim.";
 
   let histBlock = "";
   if (Array.isArray(history) && history.length) {
