@@ -17661,7 +17661,7 @@ if (typeof document !== "undefined") {
         '<button type="button" class="btn btn-primary" style="width:100%;padding:15px;font-size:.95rem;font-weight:800;margin-bottom:14px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;" onclick="PO.openCreate()">🧺 Buat PO Baru</button>') +
       (isAdmin() ? adminFilterBar() : '') +
       '<div id="poList"><div style="text-align:center;padding:24px;color:var(--on-surface-variant);font-size:.82rem;">Memuat PO…</div></div>' +
-      (isAdmin() ? '<div style="margin-top:16px;text-align:center;"><button type="button" class="btn btn-outline" style="font-size:.74rem;" onclick="PO.openTemplate()">✏️ Template Pesan WA</button></div>' : '');
+      (isAdmin() ? '<div style="margin-top:16px;text-align:center;"><button type="button" class="btn btn-outline" onclick="PO.openTemplate()">✏️ Template Pesan WA</button></div>' : '');
 
     // Satu permintaan saja: listpo sudah membawa counts (badge), jadi
     // tidak perlu nembak pocount lagi — request ke Apps Script itu mahal.
@@ -17762,16 +17762,16 @@ if (typeof document !== "undefined") {
     var actions = "";
     if (admin) {
       if (p.status === "PENDING") {
-        actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;" onclick="event.stopPropagation(); PO.openApprove(\'' + p.poId + '\')">Setujui</button>' +
-                  '<button class="btn btn-outline" style="font-size:.75rem;padding:7px 12px;" onclick="event.stopPropagation(); PO.confirmCancel(\'' + p.poId + '\')">Batalkan</button>';
+        actions = '<button class="btn btn-primary" onclick="event.stopPropagation(); PO.openApprove(\'' + p.poId + '\')">Setujui</button>' +
+                  '<button class="btn btn-outline" onclick="event.stopPropagation(); PO.confirmCancel(\'' + p.poId + '\')">Batalkan</button>';
       } else if (p.status === "APPROVED") {
-        actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;" onclick="event.stopPropagation(); PO.openSend(\'' + p.poId + '\')">Kirim ke Supplier</button>';
+        actions = '<button class="btn btn-primary" onclick="event.stopPropagation(); PO.openSend(\'' + p.poId + '\')">Kirim ke Supplier</button>';
       } else if (p.status === "SENT") {
-        actions = '<button class="btn" style="background:#2563eb;color:#fff;font-size:.85rem;padding:10px 16px;" onclick="event.stopPropagation(); PO.openReceive(\'' + p.poId + '\')">Barang Datang</button>';
+        actions = '<button class="btn" style="background:#2563eb;color:#fff;" onclick="event.stopPropagation(); PO.openReceive(\'' + p.poId + '\')">Barang Datang</button>';
       }
     } else if (p.status === "PENDING") {
       // Staf boleh batalkan SELAMA belum disetujui.
-      actions = '<button class="btn btn-outline" style="font-size:.75rem;padding:7px 12px;" onclick="event.stopPropagation(); PO.confirmCancel(\'' + p.poId + '\')">Batalkan</button>';
+      actions = '<button class="btn btn-outline" onclick="event.stopPropagation(); PO.confirmCancel(\'' + p.poId + '\')">Batalkan</button>';
     }
 
     var lastBy = "";
@@ -18266,9 +18266,9 @@ if (typeof document !== "undefined") {
             '</div>' +
             '<pre style="white-space:pre-wrap;font-family:inherit;font-size:.72rem;background:var(--surface-variant,#eef2f6);border-radius:8px;padding:8px;margin:0 0 8px 0;">' + esc(msg) + '</pre>' +
             '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
-              '<a id="poWaLink_' + i + '" href="' + (link || "#") + '" target="_blank" rel="noopener" style="text-decoration:none;background:#16a34a;color:#fff;border-radius:8px;padding:7px 12px;font-size:.74rem;font-weight:700;' + (link ? '' : 'display:none;') + '">💬 Buka WA</a>' +
+              '<a id="poWaLink_' + i + '" class="btn" href="' + (link || "#") + '" target="_blank" rel="noopener" style="text-decoration:none;background:#16a34a;color:#fff;' + (link ? '' : 'display:none;') + '">💬 Buka WA</a>' +
               '<span id="poWaHint_' + i + '" style="font-size:.7rem;color:#b91c1c;' + (link ? 'display:none;' : '') + '">Isi no WA dulu</span>' +
-              '<button type="button" class="btn" style="background:#2563eb;color:#fff;font-size:.85rem;padding:10px 16px;" onclick="PO.markSent(' + i + ')">✓ Tandai Terkirim</button>' +
+              '<button type="button" class="btn" style="background:#2563eb;color:#fff;" onclick="PO.markSent(' + i + ')">✓ Tandai Terkirim</button>' +
             '</div>' +
           '</div>';
         }).join("") : '<div style="font-size:.8rem;">Tidak ada barang APPROVED di PO ini.</div>') +
@@ -18356,7 +18356,7 @@ if (typeof document !== "undefined") {
             g.items.map(function (l) {
               return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.8rem;padding:2px 0;"><span>' + esc(l.item) + '</span><strong>' + fmtQty(l.qtyApproved || l.qty) + ' ' + esc(l.unit) + '</strong></div>';
             }).join("") +
-            '<button type="button" class="btn" style="background:#16a34a;color:#fff;font-size:.85rem;padding:10px 16px;margin-top:8px;" onclick="PO.submitReceive(' + i + ')">✓ Terima Barang</button>' +
+            '<button type="button" class="btn" style="background:#16a34a;color:#fff;margin-top:8px;" onclick="PO.submitReceive(' + i + ')">✓ Terima Barang</button>' +
           '</div>';
         }).join("") +
       '</div>' +

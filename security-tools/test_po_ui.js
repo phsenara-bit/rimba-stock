@@ -290,7 +290,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const listHtml = w2.document.getElementById("poList").innerHTML;
     ok("tombol Barang Datang dirender", listHtml.indexOf("Barang Datang") !== -1);
     ok("Barang Datang berwarna (samain Tandai: biru #2563eb)", listHtml.indexOf("background:#2563eb") !== -1);
-    ok("Barang Datang ukuran diperbesar (10px 16px)", listHtml.indexOf("padding:10px 16px") !== -1);
+    // Spec 12 Des (rev): semua tombol PO = ukuran .btn dasar, TANPA override inline (biar seragam).
+    const bdBtn = [...w2.document.querySelectorAll("#poList button")].find(b => b.textContent.indexOf("Barang Datang") !== -1);
+    ok("Barang Datang pakai ukuran dasar (tanpa override inline)", !!bdBtn && !bdBtn.style.fontSize && !bdBtn.style.padding, bdBtn && bdBtn.getAttribute("style"));
 
     // Dialog kirim → "Tandai Terkirim" berwarna + besar
     const { window, errors } = boot({ withPO: true, po: approvedPO });
@@ -302,7 +304,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const dlgHtml = dlg ? dlg.innerHTML : "";
     ok("dialog kirim memuat tombol Tandai Terkirim", dlgHtml.indexOf("Tandai Terkirim") !== -1);
     ok("Tandai Terkirim berwarna biru", dlgHtml.indexOf("background:#2563eb") !== -1);
-    ok("Tandai Terkirim ukuran diperbesar (10px 16px)", dlgHtml.indexOf("padding:10px 16px") !== -1);
+    const tdBtn = [...window.document.querySelectorAll("#poDialog button")].find(b => b.textContent.indexOf("Tandai Terkirim") !== -1);
+    ok("Tandai Terkirim pakai ukuran dasar (tanpa override inline)", !!tdBtn && !tdBtn.style.fontSize && !tdBtn.style.padding, tdBtn && tdBtn.getAttribute("style"));
     ok("tidak ada error konsol (kirim)", errors.length === 0, errors);
 
     // Dialog terima → placeholder "Diterima oleh" + tombol universal "Terima Barang"
@@ -317,7 +320,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok("tidak ada teks lama 'Nama yang menerima barang'", html3.indexOf("Nama yang menerima barang") === -1);
     ok("tombol tidak lagi menyebut 'grup'", html3.indexOf("grup") === -1);
     ok("tombol Terima Barang ada & berwarna", html3.indexOf("Terima Barang") !== -1 && html3.indexOf("background:#16a34a") !== -1);
-    ok("tombol Terima Barang ukuran diperbesar (10px 16px)", html3.indexOf("padding:10px 16px") !== -1);
+    const tbBtn = [...w3.document.querySelectorAll("#poDialog button")].find(b => b.textContent.indexOf("Terima Barang") !== -1);
+    ok("Terima Barang pakai ukuran dasar (tanpa override inline)", !!tbBtn && !tbBtn.style.fontSize && !tbBtn.style.padding, tbBtn && tbBtn.getAttribute("style"));
   }
 
   console.log("\n" + (fail ? "ADA YANG GAGAL" : "SEMUA LULUS") + ": " + pass + " lulus, " + fail + " gagal");
