@@ -95,10 +95,12 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     await wait(120);
     const card = window.document.getElementById("poPriorityCard");
     ok("kartu prioritas PO ada di beranda", !!card && card.innerHTML.indexOf("Purchase Order") !== -1);
-    ok("kartu menampilkan jumlah PO (3 menunggu)", !!card && card.textContent.indexOf("3 PO menunggu") !== -1, card && card.textContent.trim());
+    // Spec 12 Des 2026: notif admin dipecah — berapa yang perlu disetujui & perlu dikirim
+    ok("kartu memecah jumlah: perlu disetujui & perlu dikirim", !!card && card.textContent.indexOf("3 PO perlu disetujui") !== -1 && card.textContent.indexOf("1 PO perlu dikirim") !== -1, card && card.textContent.trim());
     ok("kartu mengarah ke halaman PO", !!card && card.innerHTML.indexOf("navigateTo('po')") !== -1);
     const badge = window.document.getElementById("poBadge");
-    ok("badge nav PO tampil dengan angka 3", !!badge && badge.style.display === "block" && badge.textContent === "3", badge && badge.textContent);
+    // Spec 12 Des 2026: badge admin = total yang belum terkirim (perlu disetujui + perlu dikirim)
+    ok("badge nav PO tampil dengan angka total (3+1=4)", !!badge && badge.style.display === "block" && badge.textContent === "4", badge && badge.textContent);
     const navItems = [...window.document.querySelectorAll(".bottom-nav .nav-item")].map(b => b.getAttribute("data-page"));
     ok("PO ada di posisi kedua nav", navItems.indexOf("po") === 1, navItems);
     ok("beranda TIDAK menembak pocount terpisah", calls.indexOf("pocount") === -1, calls);
@@ -266,6 +268,56 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     await wait(120);
     ok("approve mengirim poapprove", calls.filter(c => c === "poapprove").length === before + 1);
     ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
+  // ── 6. Spec 12 Des 2026: tombol aksi berwarna/besar + dialog terima ───
+  console.log("\n=== 6. Tombol aksi & dialog terima ===");
+  {
+    const approvedPO = {
+      poId: "PO-20261212-02", date: "2026-12-12", division: "KITCHEN", requester: "Chef Rina",
+      requestedDate: "", notes: "", status: "APPROVED",
+      lines: [{ row: 2, item: "Cabai Rawit", qty: 2, qtyApproved: 2, unit: "kg", status: "APPROVED", supplier: "Pasar BSD", wa: "628123456789" }],
+      events: [],
+    };
+
+    // Daftar SENT → tombol "Barang Datang" disamain dengan "Tandai Terkirim"
+    const sentPO = { ...approvedPO, poId: "PO-20261212-03", status: "SENT",
+      lines: [{ ...approvedPO.lines[0], status: "SENT" }] };
+    const { window: w2 } = boot({ withPO: true, po: sentPO });
+    w2.PO.setFilter("ALL");
+    w2.PO.renderPage();
+    await wait(120);
+    const listHtml = w2.document.getElementById("poList").innerHTML;
+    ok("tombol Barang Datang dirender", listHtml.indexOf("Barang Datang") !== -1);
+    ok("Barang Datang berwarna (samain Tandai: biru #2563eb)", listHtml.indexOf("background:#2563eb") !== -1);
+    ok("Barang Datang ukuran diperbesar (10px 16px)", listHtml.indexOf("padding:10px 16px") !== -1);
+
+    // Dialog kirim → "Tandai Terkirim" berwarna + besar
+    const { window, errors } = boot({ withPO: true, po: approvedPO });
+    window.PO.renderPage();
+    await wait(120);
+    window.PO.openSend("PO-20261212-02");
+    await wait(80);
+    const dlg = window.document.getElementById("poDialog");
+    const dlgHtml = dlg ? dlg.innerHTML : "";
+    ok("dialog kirim memuat tombol Tandai Terkirim", dlgHtml.indexOf("Tandai Terkirim") !== -1);
+    ok("Tandai Terkirim berwarna biru", dlgHtml.indexOf("background:#2563eb") !== -1);
+    ok("Tandai Terkirim ukuran diperbesar (10px 16px)", dlgHtml.indexOf("padding:10px 16px") !== -1);
+    ok("tidak ada error konsol (kirim)", errors.length === 0, errors);
+
+    // Dialog terima → placeholder "Diterima oleh" + tombol universal "Terima Barang"
+    const { window: w3 } = boot({ withPO: true, po: PO_FULL });
+    w3.PO.renderPage();
+    await wait(120);
+    w3.PO.openReceive("PO-20261212-01");
+    await wait(80);
+    const dlg3 = w3.document.getElementById("poDialog");
+    const html3 = dlg3 ? dlg3.innerHTML : "";
+    ok("placeholder penerima = Diterima oleh", html3.indexOf('placeholder="Diterima oleh"') !== -1);
+    ok("tidak ada teks lama 'Nama yang menerima barang'", html3.indexOf("Nama yang menerima barang") === -1);
+    ok("tombol tidak lagi menyebut 'grup'", html3.indexOf("grup") === -1);
+    ok("tombol Terima Barang ada & berwarna", html3.indexOf("Terima Barang") !== -1 && html3.indexOf("background:#16a34a") !== -1);
+    ok("tombol Terima Barang ukuran diperbesar (10px 16px)", html3.indexOf("padding:10px 16px") !== -1);
   }
 
   console.log("\n" + (fail ? "ADA YANG GAGAL" : "SEMUA LULUS") + ": " + pass + " lulus, " + fail + " gagal");

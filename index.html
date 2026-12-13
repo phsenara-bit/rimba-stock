@@ -17468,16 +17468,27 @@ if (typeof document !== "undefined") {
 
   function myCount(c) {
     c = c || {};
-    return isAdmin() ? (c.pending || 0) : ((c.pending || 0) + (c.approved || 0));
+    // Admin: SEMUA PO yang belum terkirim (perlu disetujui + perlu dikirim).
+    // Staf: PO miliknya yang sedang diproses (pending + approved).
+    return (c.pending || 0) + (c.approved || 0);
   }
 
   function paintCard() {
     var host = document.getElementById("poPriorityCard");
     if (!host) return;
     var n = myCount(S.counts);
-    var sub = isAdmin()
-      ? (n ? n + " PO menunggu persetujuan" : "Tidak ada PO menunggu")
-      : (n ? n + " PO kamu sedang diproses" : "Belum ada PO berjalan");
+    var sub;
+    if (isAdmin()) {
+      // Pecah sesuai permintaan user: berapa yang perlu disetujui, berapa yang
+      // perlu dikirim — bukan satu angka gabungan.
+      var cc = S.counts || {};
+      var parts = [];
+      if (cc.pending) parts.push(cc.pending + " PO perlu disetujui");
+      if (cc.approved) parts.push(cc.approved + " PO perlu dikirim");
+      sub = parts.length ? parts.join(" · ") : "Tidak ada PO menunggu";
+    } else {
+      sub = n ? n + " PO kamu sedang diproses" : "Belum ada PO berjalan";
+    }
     var right = n
       ? '<span style="min-width:26px;height:26px;line-height:26px;text-align:center;padding:0 8px;border-radius:13px;background:#fff;color:#b45309;font-weight:800;font-size:.82rem;">' + n + '</span>'
       : '<span style="font-size:1.1rem;opacity:.85;">›</span>';
@@ -17756,7 +17767,7 @@ if (typeof document !== "undefined") {
       } else if (p.status === "APPROVED") {
         actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;" onclick="event.stopPropagation(); PO.openSend(\'' + p.poId + '\')">Kirim ke Supplier</button>';
       } else if (p.status === "SENT") {
-        actions = '<button class="btn btn-primary" style="font-size:.75rem;padding:7px 12px;background:#16a34a;" onclick="event.stopPropagation(); PO.openReceive(\'' + p.poId + '\')">Barang Datang</button>';
+        actions = '<button class="btn" style="background:#2563eb;color:#fff;font-size:.85rem;padding:10px 16px;" onclick="event.stopPropagation(); PO.openReceive(\'' + p.poId + '\')">Barang Datang</button>';
       }
     } else if (p.status === "PENDING") {
       // Staf boleh batalkan SELAMA belum disetujui.
@@ -18257,7 +18268,7 @@ if (typeof document !== "undefined") {
             '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
               '<a id="poWaLink_' + i + '" href="' + (link || "#") + '" target="_blank" rel="noopener" style="text-decoration:none;background:#16a34a;color:#fff;border-radius:8px;padding:7px 12px;font-size:.74rem;font-weight:700;' + (link ? '' : 'display:none;') + '">💬 Buka WA</a>' +
               '<span id="poWaHint_' + i + '" style="font-size:.7rem;color:#b91c1c;' + (link ? 'display:none;' : '') + '">Isi no WA dulu</span>' +
-              '<button type="button" class="btn btn-outline" style="font-size:.74rem;padding:7px 12px;" onclick="PO.markSent(' + i + ')">✓ Tandai Terkirim</button>' +
+              '<button type="button" class="btn" style="background:#2563eb;color:#fff;font-size:.85rem;padding:10px 16px;" onclick="PO.markSent(' + i + ')">✓ Tandai Terkirim</button>' +
             '</div>' +
           '</div>';
         }).join("") : '<div style="font-size:.8rem;">Tidak ada barang APPROVED di PO ini.</div>') +
@@ -18338,14 +18349,14 @@ if (typeof document !== "undefined") {
       '</div>' +
       '<div class="po-body" style="display:flex;flex-direction:column;gap:10px;">' +
         '<div style="font-size:.72rem;color:var(--on-surface-variant);">Tandai diterima → stok otomatis bertambah. Isi nama orang yang benar-benar menerima barang (kalau dia tidak punya akun, tetap bisa).</div>' +
-        '<input id="poReceiverName" class="form-input" placeholder="Nama yang menerima barang (opsional)" maxlength="100">' +
+        '<input id="poReceiverName" class="form-input" placeholder="Diterima oleh" maxlength="100">' +
         groups.map(function (g, i) {
           return '<div style="border:1px solid var(--outline-variant);border-radius:12px;padding:10px;">' +
             '<div style="font-size:.74rem;font-weight:800;margin-bottom:6px;">🚚 ' + esc(g.supplier) + '</div>' +
             g.items.map(function (l) {
               return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.8rem;padding:2px 0;"><span>' + esc(l.item) + '</span><strong>' + fmtQty(l.qtyApproved || l.qty) + ' ' + esc(l.unit) + '</strong></div>';
             }).join("") +
-            '<button type="button" class="btn btn-primary" style="background:#16a34a;font-size:.74rem;padding:7px 12px;margin-top:8px;" onclick="PO.submitReceive(' + i + ')">✓ Terima grup ini</button>' +
+            '<button type="button" class="btn" style="background:#16a34a;color:#fff;font-size:.85rem;padding:10px 16px;margin-top:8px;" onclick="PO.submitReceive(' + i + ')">✓ Terima Barang</button>' +
           '</div>';
         }).join("") +
       '</div>' +
