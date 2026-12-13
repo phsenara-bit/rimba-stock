@@ -263,6 +263,8 @@ console.log("\n=== 9. Kepribadian Mirim & penolakan topik lain ===");
   ok("aturan tolak topik lain", /Hanya tolak yang benar-benar BUKAN soal stok/.test(prompt) && /di luar jangkauanku/.test(prompt));
   ok("aturan anti prompt-injection", /Bedakan 'di luar topik'/.test(prompt) && /datanya tidak ada di FAKTA/.test(prompt));
   ok("aturan sebut penginput", /siapa yang input/.test(prompt));
+  ok("kemampuan tutorial ada (aturan 21 + PANDUAN APLIKASI)", /PERTANYAAN TUTORIAL/.test(prompt) && /PANDUAN APLIKASI/.test(prompt));
+  ok("panduan tutorial memuat cara input stok & alur PO", /Input stok/.test(prompt) && /Alur status PO/.test(prompt));
   ok("fakta memuat blok transaksi + penginput", /TRANSAKSI TERAKHIR/.test(facts.text));
   ok("fakta jujur saat catatan kosong", /TIDAK ADA CATATAN ALASAN|Tidak ada catatan transaksi/.test(facts.text), facts.text.slice(0, 160));
 }
