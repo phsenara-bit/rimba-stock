@@ -408,6 +408,32 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok("tidak ada error konsol", errors.length === 0, errors);
   }
 
+  // ── 9. Spec 12 Des: sesudah terima PO, riwayat disegarkan (refetch txn) ──
+  console.log("\n=== 9. Riwayat disegarkan setelah terima PO ===");
+  {
+    const { window, errors } = boot({ withPO: true, po: PO_FULL }); // PO_FULL = SENT
+    // Intip syncHistoryInBackground: submitReceive WAJIB memanggilnya dengan force=true
+    // (melewati throttle 60 dtk) supaya _transactions lokal langsung ter-update.
+    let shbForce = null;
+    const origSHB = window.App.syncHistoryInBackground;
+    ok("App.syncHistoryInBackground diekspor (public)", typeof origSHB === "function");
+    window.App.syncHistoryInBackground = function (force) { shbForce = force; return origSHB.apply(this, arguments); };
+
+    window.PO.renderPage();
+    await wait(120);
+    window.PO.setFilter("ALL");
+    await wait(80);
+    window.PO.openReceive("PO-20261212-01");
+    await wait(80);
+    window.PO.confirmReceive(0);
+    await wait(50);
+    window.document.getElementById("btnConfirmYes").onclick();
+    // Poll rantai async (api(poreceive).then → syncHistoryInBackground(true)) — jangan asumsi timing.
+    for (let t = 0; t < 40 && shbForce === null; t++) await wait(25);
+    ok("terima PO memanggil syncHistoryInBackground dengan force=true", shbForce === true, shbForce);
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
   console.log("\n" + (fail ? "ADA YANG GAGAL" : "SEMUA LULUS") + ": " + pass + " lulus, " + fail + " gagal");
   process.exit(fail ? 1 : 0);
 })();

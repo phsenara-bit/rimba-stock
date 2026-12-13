@@ -16665,6 +16665,7 @@ const App = (() => {
     doLogout,
     navigateTo,
     navigateToHistory,
+    syncHistoryInBackground,
     handleItemListSearch,
     clearItemSearch,
     filterItemDiv,
@@ -18440,6 +18441,14 @@ if (typeof document !== "undefined") {
       });
       if (window.DataService && typeof DataService.syncFromSpreadsheet === "function") {
         Promise.resolve(DataService.syncFromSpreadsheet()).catch(function () {});
+      }
+      // Penerimaan PO menulis transaksi IN ke server — segarkan _transactions
+      // lokal secara paksa (lewati throttle 60 dtk) supaya riwayat & beranda
+      // langsung menampilkan, bukan nunggu focus/visibility. syncHistoryInBackground
+      // juga me-render ulang halaman aktif bila ada transaksi baru (menutup race
+      // saat pengguna buru-buru membuka riwayat sebelum fetch selesai).
+      if (window.App && typeof window.App.syncHistoryInBackground === "function") {
+        try { window.App.syncHistoryInBackground(true); } catch (e) {}
       }
       toast(res.message, "success");
       invalidateCache();
