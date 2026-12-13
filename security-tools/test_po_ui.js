@@ -324,6 +324,49 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok("Terima Barang pakai ukuran dasar (tanpa override inline)", !!tbBtn && !tbBtn.style.fontSize && !tbBtn.style.padding, tbBtn && tbBtn.getAttribute("style"));
   }
 
+  // ── 7. Spec 12 Des (rev): tanggal di kartu = tanggal aksi status ─────
+  console.log("\n=== 7. Tanggal kartu = tanggal aksi status ===");
+  {
+    // APPROVED: diajukan 10 Des, disetujui 11 Des 14:30 → kartu harus tampilkan 11 Des (bukan 10 Des)
+    const approved = {
+      poId: "PO-DATE-AP", date: "2026-12-10", division: "KITCHEN", requester: "Dedi",
+      requestedDate: "2026-12-14", status: "APPROVED", notes: "",
+      lines: [{ row: 2, item: "Ayam Utuh", qty: 5, qtyApproved: 5, unit: "EKOR", status: "APPROVED", supplier: "MARDI CILS" }],
+      events: [
+        { at: "2026-12-10 09:00:00", status: "PENDING", by: "Dedi", role: "staff", note: "" },
+        { at: "2026-12-11 14:30:00", status: "APPROVED", by: "Angel", role: "admin", note: "" }
+      ]
+    };
+    const { window, errors } = boot({ withPO: true, po: approved });
+    window.PO.renderPage();
+    await wait(120);
+    window.PO.setFilter("ALL");
+    await wait(80);
+    const card = window.document.querySelector("#poList .card");
+    const txt = card ? card.textContent : "";
+    ok("kartu APPROVED = tanggal setujui (11 Des), bukan tanggal pengajuan (10 Des)",
+       txt.indexOf("11 Des 2026") !== -1 && txt.indexOf("10 Des 2026") === -1, txt.trim().slice(0, 140));
+    ok("tanggal kirim diminta (14 Des) tidak lagi ditampilkan di kartu", txt.indexOf("14 Des 2026") === -1, txt.trim().slice(0, 140));
+    ok("tidak ada error konsol (approved)", errors.length === 0, errors);
+  }
+  {
+    // PENDING: tanggal pengajuan tetap tampil (memang itu tanggal aksinya)
+    const pending = {
+      poId: "PO-DATE-PD", date: "2026-12-10", division: "BAR", requester: "Onad",
+      status: "PENDING", notes: "", requestedDate: "",
+      lines: [{ row: 2, item: "Sirup Marjan", qty: 2, qtyApproved: 0, unit: "BOTOL", status: "PENDING", supplier: "" }],
+      events: []
+    };
+    const { window: w2 } = boot({ withPO: true, po: pending });
+    w2.PO.renderPage();
+    await wait(120);
+    w2.PO.setFilter("ALL");
+    await wait(80);
+    const card2 = w2.document.querySelector("#poList .card");
+    const txt2 = card2 ? card2.textContent : "";
+    ok("kartu PENDING = tanggal pengajuan (10 Des)", txt2.indexOf("10 Des 2026") !== -1, txt2.trim().slice(0, 140));
+  }
+
   console.log("\n" + (fail ? "ADA YANG GAGAL" : "SEMUA LULUS") + ": " + pass + " lulus, " + fail + " gagal");
   process.exit(fail ? 1 : 0);
 })();

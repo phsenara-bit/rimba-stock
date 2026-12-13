@@ -17747,6 +17747,18 @@ if (typeof document !== "undefined") {
     box.innerHTML = list.map(poCard).join("");
   }
 
+  // Tanggal aksi status PO saat ini: PENDING = tanggal pengajuan; status lain =
+  // timestamp event status itu (kapan admin klik setujui/kirim/terima). Fallback p.date.
+  function poActionDate(p) {
+    if (!p) return "";
+    if (p.status === "PENDING") return p.date || "";
+    var evs = p.events || [];
+    for (var i = evs.length - 1; i >= 0; i--) {
+      if (evs[i] && evs[i].status === p.status && evs[i].at) return evs[i].at;
+    }
+    return p.date || "";
+  }
+
   function poCard(p) {
     var admin = isAdmin();
     var lines = p.lines.map(function (l) {
@@ -17787,8 +17799,7 @@ if (typeof document !== "undefined") {
       '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px;">' +
         '<div>' +
           '<div style="font-weight:800;font-size:.86rem;">' + esc(p.poId) + '</div>' +
-          '<div style="font-size:.7rem;color:var(--on-surface-variant);">' + esc(p.division) + ' · ' + esc(p.requester) + ' · ' + fmtDate(p.date) + '</div>' +
-          (p.requestedDate ? '<div style="font-size:.7rem;color:#2563eb;">Dikirim: ' + fmtDate(p.requestedDate) + '</div>' : '') +
+          '<div style="font-size:.7rem;color:var(--on-surface-variant);">' + esc(p.division) + ' · ' + esc(p.requester) + ' · ' + fmtDate(poActionDate(p)) + '</div>' +
         '</div>' +
         '<span style="font-size:.66rem;font-weight:800;color:#fff;background:' + STATUS_COLOR[p.status] + ';border-radius:999px;padding:3px 9px;white-space:nowrap;">' + STATUS_LABEL[p.status] + '</span>' +
       '</div>' +
