@@ -18367,7 +18367,7 @@ if (typeof document !== "undefined") {
             g.items.map(function (l) {
               return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:.8rem;padding:2px 0;"><span>' + esc(l.item) + '</span><strong>' + fmtQty(l.qtyApproved || l.qty) + ' ' + esc(l.unit) + '</strong></div>';
             }).join("") +
-            '<button type="button" class="btn" style="background:#16a34a;color:#fff;margin-top:8px;" onclick="PO.submitReceive(' + i + ')">✓ Terima Barang</button>' +
+            '<button type="button" class="btn" style="background:#16a34a;color:#fff;margin-top:8px;" onclick="PO.confirmReceive(' + i + ')">✓ Terima Barang</button>' +
           '</div>';
         }).join("") +
       '</div>' +
@@ -18376,6 +18376,47 @@ if (typeof document !== "undefined") {
       '</div>',
       { fill: true }
     );
+  }
+
+  // Popup konfirmasi sebelum terima barang (request user 12 Des): klik
+  // "Terima Barang" TIDAK langsung eksekusi — konfirmasi dulu. #confirmDialog
+  // z-index-nya diangkat sesaat supaya nongol di atas dialog terima (#poDialog
+  // masih terbuka), jadi input "Diterima oleh" tidak hilang saat user batal.
+  function confirmReceive(i) {
+    var g = S.receiveGroups[i];
+    if (!g) return;
+    var overlay = document.getElementById("confirmDialog");
+    if (!overlay) { submitReceive(i); return; }   // fallback bila elemen absent
+    var items = (g.items || []).map(function (l) {
+      return esc(l.item) + " " + fmtQty(l.qtyApproved || l.qty) + " " + esc(l.unit || "");
+    }).join("<br>");
+    var summaryEl = document.getElementById("confirmSummary");
+    if (summaryEl) {
+      summaryEl.innerHTML =
+        '<div class="dialog-summary-row"><span>Supplier:</span><strong>' + esc(g.supplier || "—") + '</strong></div>' +
+        '<div class="dialog-summary-row"><span>Barang:</span><strong>' + (items || "—") + '</strong></div>' +
+        '<div class="dialog-summary-row"><span>Efek:</span><span>Stok akan bertambah sesuai qty di atas. Tidak bisa diurungkan.</span></div>';
+    }
+    var titleEl = document.getElementById("confirmDialogTitle");
+    if (titleEl) titleEl.textContent = "📦 Terima Barang Ini?";
+    var bodyEl = overlay.querySelector(".dialog-body");
+    if (bodyEl) bodyEl.textContent = "Pastikan barangnya benar-benar sudah datang. Stok akan dicatat sebagai masuk (IN).";
+    var yesBtn = document.getElementById("btnConfirmYes");
+    if (yesBtn) yesBtn.textContent = "Ya, Terima";
+    var noBtn = document.getElementById("btnConfirmNo");
+    if (noBtn) noBtn.textContent = "Batal";
+
+    overlay.style.zIndex = "300";   // di atas #poDialog (z-index 100)
+    overlay.classList.add("show");
+    if (yesBtn) yesBtn.onclick = function () {
+      overlay.classList.remove("show");
+      overlay.style.zIndex = "";
+      submitReceive(i);             // baca #poReceiverName — dialog terima masih terbuka
+    };
+    if (noBtn) noBtn.onclick = function () {
+      overlay.classList.remove("show");
+      overlay.style.zIndex = "";
+    };
   }
 
   function submitReceive(i) {
@@ -18486,6 +18527,7 @@ if (typeof document !== "undefined") {
     markSent: markSent,
     openReceive: openReceive,
     submitReceive: submitReceive,
+    confirmReceive: confirmReceive,
     confirmCancel: confirmCancel,
     doCancel: doCancel,
     openTemplate: openTemplate,

@@ -367,6 +367,47 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok("kartu PENDING = tanggal pengajuan (10 Des)", txt2.indexOf("10 Des 2026") !== -1, txt2.trim().slice(0, 140));
   }
 
+  // ── 8. Spec 12 Des: popup konfirmasi sebelum eksekusi "terima" ───────
+  console.log("\n=== 8. Konfirmasi sebelum terima ===");
+  {
+    const { window, errors, calls } = boot({ withPO: true, po: PO_FULL }); // PO_FULL = SENT
+    window.PO.renderPage();
+    await wait(120);
+    window.PO.setFilter("ALL");
+    await wait(80);
+    window.PO.openReceive("PO-20261212-01");
+    await wait(80);
+    ok("belum ada poreceive sebelum konfirmasi", calls.indexOf("poreceive") === -1, calls);
+
+    window.PO.confirmReceive(0);
+    await wait(50);
+    const conf = window.document.getElementById("confirmDialog");
+    ok("popup konfirmasi muncul (show)", !!conf && conf.classList.contains("show"), conf && conf.className);
+    const yesBtn = window.document.getElementById("btnConfirmYes");
+    ok("tombol ya berganti jadi 'Ya, Terima'", !!yesBtn && yesBtn.textContent.indexOf("Terima") !== -1, yesBtn && yesBtn.textContent);
+    ok("z-index dialog konfirmasi diangkat di atas dialog terima", !!conf && parseInt(conf.style.zIndex || "0", 10) > 100, conf && conf.style.zIndex);
+    ok("tetap belum eksekusi sebelum klik ya", calls.indexOf("poreceive") === -1, calls);
+
+    // Batal → konfirmasi tutup, poreceive TIDAK jalan, dialog terima masih ada
+    window.document.getElementById("btnConfirmNo").onclick();
+    await wait(30);
+    ok("batal: konfirmasi tertutup", !!conf && !conf.classList.contains("show"));
+    ok("batal: poreceive tidak dipanggil", calls.indexOf("poreceive") === -1, calls);
+    ok("batal: dialog terima masih terbuka", !!window.document.getElementById("poDialog") && window.document.getElementById("poDialog").classList.contains("show"));
+
+    // Ulangi → konfirmasi → Ya → poreceive dieksekusi
+    window.PO.openReceive("PO-20261212-01");
+    await wait(80);
+    window.PO.confirmReceive(0);
+    await wait(50);
+    window.document.getElementById("btnConfirmYes").onclick();
+    await wait(100);
+    ok("setelah 'Ya, Terima': poreceive dieksekusi", calls.indexOf("poreceive") !== -1, calls);
+    ok("konfirmasi tertutup setelah ya", !!conf && !conf.classList.contains("show"));
+    ok("z-index dialog konfirmasi dikembalikan", !!conf && !conf.style.zIndex, conf && conf.style.zIndex);
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
   console.log("\n" + (fail ? "ADA YANG GAGAL" : "SEMUA LULUS") + ": " + pass + " lulus, " + fail + " gagal");
   process.exit(fail ? 1 : 0);
 })();
