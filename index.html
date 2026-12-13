@@ -291,6 +291,10 @@ img { max-width: 100%; height: auto; }
   justify-content: center;
   min-height: 100dvh;
   padding: 32px 24px;
+  /* Logo di atas mendorong kartu ke bawah dari pusat layar; padding-bottom
+     ini menggeser seluruh blok login naik supaya input user/PIN mendekati
+     tengah viewport (request user 12 Des 2026). */
+  padding-bottom: 200px;
   background: linear-gradient(145deg, #1b5e20 0%, #2e7d32 50%, #388e3c 100%);
   color: #fff;
 }
@@ -1513,6 +1517,18 @@ img { max-width: 100%; height: auto; }
   }
   .bottom-nav {
     max-width: 1260px;
+  }
+}
+
+/* Layar pendek (HP kecil dsb.): perkecil logo + kurangi geseran blok login
+   supaya konten tidak terpotong atas. Diletakkan di akhir stylesheet agar
+   menang atas rule dasar .login-logo-img / .login-screen. */
+@media (max-height: 740px) {
+  .login-screen {
+    padding-bottom: 120px;
+  }
+  .login-logo-img {
+    width: 96px;
   }
 }
 
