@@ -608,9 +608,7 @@ function doGet(e) {
   }
 
   if (action === "askai") {
-    if (!_g2IsPrivileged(user.role)) {
-      return _aiError_("FORBIDDEN", "Mirim khusus untuk akun admin.");
-    }
+    // Mirim terbuka untuk semua akun yang login (sesi sudah diverifikasi di atas).
     return handleAskAI_(e, user, null);
   }
 
@@ -686,9 +684,7 @@ function doPost(e) {
   }
 
   if (action === "askai") {
-    if (!_g2IsPrivileged(user.role)) {
-      return _aiError_("FORBIDDEN", "Mirim khusus untuk akun admin.");
-    }
+    // Mirim terbuka untuk semua akun yang login (sesi sudah diverifikasi di atas).
     return handleAskAI_(e, user, body);
   }
 

@@ -99,7 +99,7 @@ function _aiError_(code, message) {
 // dan di pintu masuk ini, supaya tidak bisa dilewati lewat jalur mana pun.
 function _aiIsAllowed_(user) {
   if (!user || !user.role) return false;
-  return _g2IsPrivileged(user.role);
+  return true;   // Mirim terbuka untuk semua akun yang login
 }
 
 // Status Mirim untuk diagnosa: hanya boolean + nama model + error terakhir
