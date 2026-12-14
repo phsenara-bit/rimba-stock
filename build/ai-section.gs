@@ -26,7 +26,7 @@ const AI_CACHE_SECONDS = 180;     // TTL cache jawaban non-volatil (dibatasi 600
 const AI_MAX_QUESTION = 300;
 const AI_MUTASI_SCAN = 400;       // baris log mutasi terakhir yang dibaca
 const AI_MUTASI_ROWS = 12;        // baris mutasi per barang yang dikirim ke model
-const AI_VER = "mirim-17";         // naikkan saat prompt/format fakta berubah → cache lama gugur
+const AI_VER = "mirim-18";         // naikkan saat prompt/format fakta berubah → cache lama gugur
 
 const AI_MONTHS = {
   januari: 1, februari: 2, maret: 3, april: 4, mei: 5, juni: 6,
@@ -390,7 +390,7 @@ function handleAskAI_(e, user, payload) {
 
   let out;
   try {
-    const facts = _aiFacts_(question, topic, { questionMemory: memory });
+    const facts = _aiFacts_(question, topic, { questionMemory: memory, user: user });
     const prompt = _aiPrompt_(facts, question, history, topic, memory);
     const answer = _aiCall_(prompt);
     out = {
@@ -984,13 +984,20 @@ function _aiIsPoQuestion_(q) {
 
 const _AI_PO_MAX = 15;
 
-function _aiPoFacts_(question) {
+function _aiPoFacts_(question, viewer) {
   const tz = "Asia/Jakarta";
   const now = new Date();
   const curD = parseInt(Utilities.formatDate(now, tz, "dd"), 10);
   const curM = parseInt(Utilities.formatDate(now, tz, "MM"), 10);
   const curY = parseInt(Utilities.formatDate(now, tz, "yyyy"), 10);
   const today = curD + " " + _aiMonthLabel_(curM, curY);
+
+  // Identitas penanya: "PO saya" WAJIB dijawab dari PO miliknya sendiri,
+  // bukan PO orang lain. Staff juga tidak boleh melihat divisi/supplier lain.
+  const vName = viewer ? String(viewer.name || viewer.username || "").trim() : "";
+  const vRole = viewer ? String(viewer.role || "staff") : "staff";
+  const vPriv = viewer ? _g2IsPrivileged(vRole) : true;
+  const vDivisions = viewer && Array.isArray(viewer.divisions) ? viewer.divisions : [];
 
   const base = {
     sheetName: "PO_APP", dayElapsed: 0, mode: "po", topic: "Purchase Order",
@@ -1000,8 +1007,8 @@ function _aiPoFacts_(question) {
 
   let list;
   try {
-    // Mirim hanya admin → role admin = lihat semua PO + supplier.
-    list = _poList_(_ss_(), null, { role: "admin", divisions: [] });
+    // Pakai identitas asli penanya: staff dibatasi divisinya, bukan lihat semua.
+    list = _poList_(_ss_(), null, { role: vRole, divisions: vDivisions });
   } catch (err) {
     base.text = "DATA PO GAGAL DIBACA: " + (err && err.message ? err.message : String(err)) +
       "\nSampaikan bahwa data PO sedang tidak bisa dibaca sekarang.";
@@ -1020,6 +1027,11 @@ function _aiPoFacts_(question) {
   pos.forEach(function (p) { if (tally[p.status] !== undefined) tally[p.status]++; });
 
   const lines = [];
+  const mine = [];
+  const isMine = function (p) {
+    if (!vName) return false;
+    return String(p.requester || "").trim().toLowerCase() === vName.toLowerCase();
+  };
   pos.slice(0, _AI_PO_MAX).forEach(function (p, idx) {
     const items = (p.lines || []).map(function (l) {
       return l.item + " " + _aiNum_(l.qtyApproved || l.qty) + " " + (l.unit || "");
@@ -1030,34 +1042,51 @@ function _aiPoFacts_(question) {
     (p.lines || []).forEach(function (l) {
       if (l.supplier && sups.indexOf(l.supplier) === -1) sups.push(l.supplier);
     });
+    if (isMine(p)) mine.push(p.poId);
     lines.push((idx + 1) + ". " + p.poId + " | tgl " + (p.date || "-") +
       " | divisi " + (p.division || "-") + " | pemohon " + (p.requester || "-") +
       " | status " + (statusLabel[p.status] || p.status) +
       " | barang: " + (itemText || "-") +
-      (sups.length ? " | supplier: " + sups.join(", ") : ""));
+      // Supplier hanya untuk admin/owner — staff tidak melihatnya (sama seperti di aplikasi).
+      ((vPriv && sups.length) ? " | supplier: " + sups.join(", ") : ""));
   });
 
   const ringkasan = "RINGKASAN STATUS: " + tally.PENDING + " PO menunggu persetujuan, " +
     tally.APPROVED + " PO sudah disetujui (siap dikirim), " + tally.SENT + " PO sudah dikirim, " +
     tally.RECEIVED + " PO sudah diterima, " + tally.CANCELLED + " PO dibatalkan.";
 
+  const mineLines = pos.filter(isMine).map(function (p) {
+    const items = (p.lines || []).map(function (l) {
+      return l.item + " " + _aiNum_(l.qtyApproved || l.qty) + " " + (l.unit || "");
+    }).join(", ");
+    return p.poId + " | tgl " + (p.date || "-") + " | status " + (statusLabel[p.status] || p.status) +
+      " | barang: " + (items || "-");
+  });
+
   base.matchedItems = pos.length;
   base.text =
     "TOPIK DATA: Purchase Order (PO) Rimba Alam — bukan stok.\n" +
+    "PENANYA: " + (vName || "-") + " (" + vRole + ").\n" +
     "HARI INI: " + today + ".\n" +
     ringkasan + "\n" +
     (pos.length
       ? "DAFTAR PO (terbaru dulu" + (pos.length > _AI_PO_MAX ? ", " + _AI_PO_MAX + " dari total " + pos.length : "") + "):\n" + lines.join("\n")
       : "Belum ada PO sama sekali.") + "\n" +
+    "PO MILIK PENANYA (pemohon = " + (vName || "-") + "): " +
+      (mineLines.length
+        ? mineLines.length + " PO.\n- " + mineLines.join("\n- ")
+        : "TIDAK ADA PO atas nama " + (vName || "-") + ".") + "\n" +
     "KETERANGAN STATUS: MENUNGGU PERSETUJUAN = belum disetujui admin; DISETUJUI = sudah oke & siap dikirim; DIKIRIM = sudah dikirim ke supplier; DITERIMA = barang sudah datang (stok bertambah); DIBATALKAN = batal. Jawab hanya dari daftar ini.";
-  base.note = "Ini data Purchase Order (PO). Jawab pertanyaan PO dari blok di atas.";
+  base.note = "Ini data Purchase Order (PO). Kalau pertanyaan menyebut 'PO saya'/'punya saya'/'PO aku', jawab HANYA dari blok 'PO MILIK PENANYA' " +
+    "dan sebut nama penanyanya (" + (vName || "-") + "). Jangan menyebut PO milik orang lain sebagai milik penanya. " +
+    "Kalau blok itu menyatakan TIDAK ADA, katakan belum ada PO atas nama tersebut. Untuk pertanyaan PO umum, pakai DAFTAR PO.";
   return base;
 }
 
 function _aiFacts_(question, hintTopic, context) {
   // Pertanyaan tentang PO → mode PO (baca PO_APP), bukan mode stok.
   if (_aiIsPoQuestion_(question) || _aiIsPoQuestion_(String(hintTopic || ""))) {
-    return _aiPoFacts_(question);
+    return _aiPoFacts_(question, context && context.user);
   }
   const now = new Date();
   const qMemory = context && Array.isArray(context.questionMemory) ? _aiSanitizeMemory_(context.questionMemory) : [];

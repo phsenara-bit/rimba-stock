@@ -99,5 +99,65 @@ console.log("\n=== PO kosong ===");
   ok("teks bilang belum ada PO", facts.text.indexOf("Belum ada PO") !== -1, facts.text.slice(0, 80));
 }
 
+console.log("\n=== PO \"saya\" = milik akun yang login (spec 13 Des) ===");
+{
+  // Staff Dedi bertanya "PO saya" → hanya PO atas namanya, bukan PO Onad.
+  const ctx = boot();
+  vm.runInContext(STUB_LISTPO, ctx);
+  const facts = vm.runInContext("_aiFacts_", ctx)("PO saya ada ga?", null,
+    { user: { username: "dedi", name: "Dedi", role: "staff", divisions: ["KITCHEN"] } });
+  ok("mode = po", facts.mode === "po", facts.mode);
+  ok("ada blok PO MILIK PENANYA", facts.text.indexOf("PO MILIK PENANYA (pemohon = Dedi)") !== -1, facts.text.slice(0, 120));
+  const mineBlock = facts.text.split("PO MILIK PENANYA")[1].split("KETERANGAN STATUS")[0];
+  ok("PO milik Dedi masuk (PO-20261212-01)", mineBlock.indexOf("PO-20261212-01") !== -1, mineBlock);
+  ok("PO milik Dedi masuk (PO-20261210-03)", mineBlock.indexOf("PO-20261210-03") !== -1, mineBlock);
+  ok("PO milik Onad TIDAK masuk blok milik penanya", mineBlock.indexOf("PO-20261211-02") === -1, mineBlock);
+  ok("note menyuruh jawab dari blok milik penanya", /PO MILIK PENANYA/.test(facts.note) && /Dedi/.test(facts.note), facts.note);
+}
+{
+  // Staff Onad → hanya PO-20261211-02.
+  const ctx = boot();
+  vm.runInContext(STUB_LISTPO, ctx);
+  const facts = vm.runInContext("_aiFacts_", ctx)("PO punya saya apa aja?", null,
+    { user: { username: "onad", name: "Onad", role: "staff", divisions: ["BAR"] } });
+  const mineBlock = facts.text.split("PO MILIK PENANYA")[1].split("KETERANGAN STATUS")[0];
+  ok("Onad melihat PO-20261211-02 sebagai miliknya", mineBlock.indexOf("PO-20261211-02") !== -1, mineBlock);
+  ok("Onad tidak melihat PO Dedi sebagai miliknya", mineBlock.indexOf("PO-20261212-01") === -1, mineBlock);
+}
+{
+  // Staff tanpa PO → jujur bilang tidak ada.
+  const ctx = boot();
+  vm.runInContext(STUB_LISTPO, ctx);
+  const facts = vm.runInContext("_aiFacts_", ctx)("PO saya ada ga?", null,
+    { user: { username: "rina", name: "Rina", role: "staff", divisions: ["KITCHEN"] } });
+  ok("staff tanpa PO → TIDAK ADA PO atas namanya", /TIDAK ADA PO atas nama Rina/.test(facts.text), facts.text.slice(0, 160));
+}
+{
+  // Staff tidak boleh melihat supplier (sama seperti aplikasi).
+  const ctx = boot();
+  vm.runInContext(STUB_LISTPO, ctx);
+  const factsStaff = vm.runInContext("_aiFacts_", ctx)("ada PO apa?", null,
+    { user: { username: "dedi", name: "Dedi", role: "staff", divisions: ["KITCHEN"] } });
+  ok("staff tidak melihat nama supplier di fakta PO", factsStaff.text.indexOf("SANTI ANGKOW") === -1, factsStaff.text.slice(0, 200));
+
+  const ctx2 = boot();
+  vm.runInContext(STUB_LISTPO, ctx2);
+  const factsAdmin = vm.runInContext("_aiFacts_", ctx2)("ada PO apa?", null,
+    { user: { username: "ragil", name: "Ragil", role: "admin", divisions: ["KITCHEN", "BAR"] } });
+  ok("admin tetap melihat supplier", factsAdmin.text.indexOf("SANTI ANGKOW") !== -1);
+}
+{
+  // _poList_ harus menerima identitas asli penanya (bukan hardcode admin).
+  const ctx = boot();
+  let seen = null;
+  vm.runInContext("_poList_ = function(ss, body, user){ __seen = user; return { success:true, pos: [], counts:{}, suppliers:[], settings:{} }; };", ctx);
+  vm.runInContext("var __seen = null;", ctx);
+  vm.runInContext("_aiFacts_", ctx)("PO saya?", null,
+    { user: { username: "dedi", name: "Dedi", role: "staff", divisions: ["KITCHEN"] } });
+  seen = vm.runInContext("__seen", ctx);
+  ok("_poList_ dipanggil dengan role staff", seen && seen.role === "staff", JSON.stringify(seen));
+  ok("_poList_ dipanggil dengan divisi penanya", seen && Array.isArray(seen.divisions) && seen.divisions[0] === "KITCHEN", JSON.stringify(seen));
+}
+
 console.log("\n" + (fail ? "ADA YANG GAGAL" : "SEMUA LULUS") + ": " + pass + " lulus, " + fail + " gagal");
 process.exit(fail ? 1 : 0);
