@@ -212,6 +212,7 @@ img { max-width: 100%; height: auto; }
 
 .nav-item.active {
   color: var(--primary);
+  font-weight: 700;
 }
 
 .nav-item .nav-icon {
@@ -226,8 +227,11 @@ img { max-width: 100%; height: auto; }
   transition: background .2s;
 }
 
+/* Tab aktif: pil hijau penuh + ikon putih — dulu hanya latar hijau muda,
+   jadi pilihan aktif nyaris tak terlihat di layar terang (request user 15 Des). */
 .nav-item.active .nav-icon {
-  background: var(--primary-light);
+  background: var(--primary);
+  color: #fff;
 }
 
 .nav-badge {
@@ -1654,7 +1658,7 @@ netlify-drawer {
 /* Bottom nav: satu set ikon garis, label kalimat. */
 .nav-item .nav-icon { font-size: 0; }
 .nav-item .nav-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.nav-item.active .nav-icon svg { stroke: var(--primary); }
+.nav-item.active .nav-icon svg { stroke: #fff; }
 
 /* Ikon dalam field form (bukan cuma login): satu ukuran, satu stroke. */
 .form-input-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
