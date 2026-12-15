@@ -1592,36 +1592,43 @@ netlify-drawer {
 .tnum, .stat-value, .txn-qty, .asset-value, .shortcut-count { font-variant-numeric: tabular-nums; }
 
 /* Kartu aset: satu momen terang di beranda. Hijau pekat solid, tanpa gradient. */
-.asset-card { margin-bottom: 12px; background: #143a1d; color: #fff; border: none; box-shadow: none; }
+.asset-card { margin-bottom: 12px; background: var(--primary); color: #fff; border: none; box-shadow: 0 4px 12px rgba(27,94,32,0.25); }
 .asset-card .card-body { padding: 16px; }
 .asset-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.asset-label, .asset-month { font-size: .76rem; color: rgba(255,255,255,.68); }
+.asset-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .5px; color: rgba(255,255,255,.9); }
+.asset-month { font-size: .72rem; background: rgba(255,255,255,0.2); padding: 2px 8px; border-radius: 12px; font-weight: 600; color: #fff; }
 .asset-value { font-size: 1.6rem; font-weight: 600; letter-spacing: -.02em; margin: 6px 0 14px; }
 .asset-rows { display: flex; justify-content: space-between; gap: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.16); }
 .asset-rows .k { display: block; font-size: .74rem; color: rgba(255,255,255,.68); }
 .asset-rows .v { display: block; font-size: .9rem; font-weight: 600; margin-top: 2px; color: #fff; }
-.asset-rows .v.in { color: #b9e0c2; }
-.asset-rows .v.out { color: #f6c9c6; }
-.asset-spoil { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.16); font-size: .78rem; color: #f3c9a3; }
-.asset-spoil strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.asset-rows .v.in { color: #c8e6c9; }
+.asset-rows .v.out { color: #ffcdd2; }
+.asset-spoil { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; padding: 6px 10px; border-radius: 8px; background: rgba(230,81,0,0.35); font-size: .78rem; color: #ffe0b2; }
+.asset-spoil strong { font-weight: 700; font-variant-numeric: tabular-nums; color: #ffcc80; }
 .asset-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.16); }
 .asset-foot span { font-size: .7rem; color: rgba(255,255,255,.58); }
-.asset-sync { background: transparent; border: 1px solid rgba(255,255,255,.3); color: #fff; border-radius: 8px; padding: 5px 10px; font-size: .72rem; font-weight: 600; cursor: pointer; }
+.asset-sync { background: rgba(255,255,255,0.25); border: none; color: #fff; border-radius: 12px; padding: 4px 10px; font-size: .72rem; font-weight: 700; cursor: pointer; }
 
 /* Baris pintasan (PO & laporan): kartu putih, hairline, chevron. */
-.shortcut-card { margin-bottom: 10px; cursor: pointer; background: var(--surface); border: 1px solid var(--outline-variant); box-shadow: none; }
+.shortcut-card { margin-bottom: 10px; cursor: pointer; border: none; color: #fff; box-shadow: 0 3px 10px rgba(0,0,0,.18); }
+.shortcut-card.po { background: #b45309; box-shadow: 0 3px 10px rgba(180,83,9,.28); }
+.shortcut-card.report { background: #0d47a1; box-shadow: 0 3px 10px rgba(13,71,161,.25); }
 .shortcut-card .card-body { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; }
 .shortcut-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.shortcut-icon { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; background: var(--surface-container); color: var(--on-surface-variant); flex-shrink: 0; }
+.shortcut-icon { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; color: #fff; flex-shrink: 0; }
 .shortcut-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.shortcut-title { font-size: .88rem; font-weight: 600; color: var(--on-surface); display: block; }
-.shortcut-sub { font-size: .76rem; color: var(--on-surface-variant); }
-.shortcut-count { min-width: 26px; height: 24px; line-height: 24px; text-align: center; padding: 0 8px; border-radius: 12px; background: #fbe7cd; color: #8a4b0a; font-weight: 700; font-size: .78rem; }
-.shortcut-chev { color: var(--on-surface-variant); font-size: 1.1rem; }
+.shortcut-title { font-size: .88rem; font-weight: 600; color: #fff; display: block; }
+.shortcut-sub { font-size: .76rem; color: rgba(255,255,255,.92); }
+.shortcut-count { min-width: 26px; height: 26px; line-height: 26px; text-align: center; padding: 0 8px; border-radius: 13px; background: #fff; color: #b45309; font-weight: 800; font-size: .82rem; }
+.shortcut-chev { color: rgba(255,255,255,.85); font-size: 1.1rem; }
 
 /* Kartu statistik: ikon garis, angka tabular, label kalimat. */
 .stat-card { box-shadow: none; border: 1px solid var(--outline-variant); }
-.stat-icon { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin-bottom: 10px; color: var(--on-surface-variant); font-size: 0; }
+.stat-icon { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin-bottom: 6px; font-size: 0; }
+.stat-icon.i-items { color: #c2410c; }
+.stat-icon.i-warn { color: #e6a100; }
+.stat-icon.i-in { color: #b45309; }
+.stat-icon.i-out { color: #c2410c; }
 .stat-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .stat-value { font-weight: 600; font-size: 1.5rem; letter-spacing: -.02em; }
 .stat-label { font-size: .78rem; }
@@ -1636,12 +1643,12 @@ netlify-drawer {
 .txn-date { letter-spacing: 0; display: block; }
 .txn-badge { font-size: .68rem; margin-right: 4px; font-weight: 600; }
 .txn-badge-new { background: #e0f2f1; color: #00695c; }
-.txn-badge-edit { background: #e3f2fd; color: #1e4e8c; }
-.txn-badge-del { background: #ffebee; color: #b3261e; }
-.txn-badge-spoil { background: #fdf0e3; color: #a4500a; }
+.txn-badge-edit { background: #e3f2fd; color: #1565c0; }
+.txn-badge-del { background: #ffebee; color: #c62828; }
+.txn-badge-spoil { background: #fff3e0; color: #e65100; }
 
 /* Avatar profil: inisial netral, bukan emoji. */
-.profile-avatar { width: 40px; height: 40px; font-size: .95rem; font-weight: 600; background: var(--surface-container); color: var(--on-surface-variant); }
+.profile-avatar { width: 40px; height: 40px; font-size: 1.05rem; font-weight: 700; background: var(--primary-light); color: var(--primary); }
 .profile-bar { margin-bottom: 16px; }
 
 /* Bottom nav: satu set ikon garis, label kalimat. */
@@ -13111,7 +13118,7 @@ const App = (() => {
       </div>
 
       <!-- Pintasan laporan rekapitulasi -->
-      <div class="card shortcut-card" onclick="App.navigateTo('report')">
+      <div class="card shortcut-card report" onclick="App.navigateTo('report')">
         <div class="card-body">
           <div class="shortcut-left">
             <span class="shortcut-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
@@ -13127,22 +13134,22 @@ const App = (() => {
 
       <div class="stat-grid">
         <div class="stat-card" onclick="App.navigateTo('items')" title="Buka Daftar Barang">
-          <div class="stat-icon"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div>
+          <div class="stat-icon i-items"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div>
           <div class="stat-value">${stats.totalItems}</div>
           <div class="stat-label">Total item terdaftar</div>
         </div>
         <div class="stat-card" onclick="App.navigateTo('alerts')" title="Buka Peringatan Stok">
-          <div class="stat-icon"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3L12 3z"/><path d="M12 9v4M12 17h.01"/></svg></div>
+          <div class="stat-icon i-warn"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3L12 3z"/><path d="M12 9v4M12 17h.01"/></svg></div>
           <div class="stat-value text-warning">${stats.lowStockCount}</div>
           <div class="stat-label">Stok menipis</div>
         </div>
         <div class="stat-card" onclick="App.navigateToHistory('IN')" title="Buka Riwayat Stok Masuk">
-          <div class="stat-icon"><svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
+          <div class="stat-icon i-in"><svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
           <div class="stat-value text-success">${stats.totalInQty}</div>
           <div class="stat-label">Barang masuk ${stats.todayIn > 0 ? `(${stats.todayIn} hari ini)` : ''}</div>
         </div>
         <div class="stat-card" onclick="App.navigateToHistory('OUT')" title="Buka Riwayat Stok Keluar">
-          <div class="stat-icon"><svg viewBox="0 0 24 24"><path d="M12 14V4M8 8l4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
+          <div class="stat-icon i-out"><svg viewBox="0 0 24 24"><path d="M12 14V4M8 8l4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
           <div class="stat-value text-danger">${stats.totalOutQty}</div>
           <div class="stat-label">Barang keluar ${stats.todayOut > 0 ? `(${stats.todayOut} hari ini)` : ''}</div>
         </div>
@@ -14265,7 +14272,7 @@ const App = (() => {
       detailDesc = `Ditambahkan oleh <strong>${esc(txn.staff || "Admin")}</strong>`;
     } else if (isEditItem) {
       const cleanNotes = (txn.notes || "").replace(/^Koreksi data:\s*/i, "").trim();
-      detailDesc = `Diubah oleh <strong>${esc(txn.staff || "Admin")}</strong><br><span style="color:#c2410c; font-size:.76rem; font-weight:600;">${esc(cleanNotes || "Perubahan info barang")}</span>`;
+      detailDesc = `Diubah oleh <strong>${esc(txn.staff || "Admin")}</strong><br><span style="color:#d84315; font-size:.76rem; font-weight:700;">${esc(cleanNotes || "Perubahan info barang")}</span>`;
     } else if (isSpoil) {
       detailDesc = `${esc(txn.staff)} · <span style="color:#d32f2f; font-weight:700;">[${esc(txn.spoilReason || 'Rusak/Basi')}]</span> ${esc(txn.notes && !txn.notes.startsWith('[SPOIL') ? txn.notes : '')}`;
     } else if (/^Penerimaan PO-/i.test(String(txn.notes || "")) || /^Penerimaan PO-/i.test(String(txn.notes || "").replace(/\s*\(diterima oleh.*\)$/i, ""))) {
@@ -14305,9 +14312,9 @@ const App = (() => {
         </div>
 
         ${wasEdited ? `
-        <div style="background:#f4f6fb; border-left:3px solid #5b7fb3; border-radius:4px; padding:4px 8px; font-size:.72rem; color:#31465f; margin-top:2px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
+        <div style="background:#e3f2fd; border-left:3px solid #1565c0; border-radius:4px; padding:4px 8px; font-size:.72rem; color:#0d47a1; margin-top:2px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
           <span><strong>Koreksi:</strong> dari <strong>${txn.originalQty}</strong> ke <strong>${txn.qty}</strong> (diedit oleh <strong>${esc(txn.editedBy)}</strong>)</span>
-          ${txn.editReason ? `<span style="font-style:italic; color:#5b7fb3;">"${esc(txn.editReason)}"</span>` : ''}
+          ${txn.editReason ? `<span style="font-style:italic; color:#1565c0;">"${esc(txn.editReason)}"</span>` : ''}
         </div>
         ` : ''}
       </div>
@@ -15568,15 +15575,15 @@ const App = (() => {
   function getDivisionBadge(division) {
     const d = (division || "").toUpperCase();
     if (d === "ADMIN" || d === "ALL") {
-      return `<span class="badge" style="background:#e8eaf6; color:#283593; font-weight:600;">Admin</span>`;
+      return `<span class="badge" style="background:#e8eaf6; color:#283593; font-weight:700;">Admin</span>`;
     } else if (d === "BAR" || d === "BARISTA") {
-      return `<span class="badge" style="background:#e0f2fe; color:#0369a1; font-weight:600;">Barista</span>`;
+      return `<span class="badge" style="background:#e0f2fe; color:#0369a1; font-weight:700;">Barista</span>`;
     } else if (d === "PASTRY") {
-      return `<span class="badge" style="background:#f3e5f5; color:#6a1b9a; font-weight:600;">Pastry</span>`;
+      return `<span class="badge" style="background:#f3e5f5; color:#6a1b9a; font-weight:700;">Pastry</span>`;
     } else if (d === "LAINNYA") {
-      return `<span class="badge" style="background:#fff3e0; color:#a4500a; font-weight:600;">Lain-lain</span>`;
+      return `<span class="badge" style="background:#fff3e0; color:#e65100; font-weight:700;">Lain-Lain</span>`;
     } else {
-      return `<span class="badge" style="background:#e8f5e9; color:#2e7d32; font-weight:600;">Kitchen</span>`;
+      return `<span class="badge" style="background:#e8f5e9; color:#2e7d32; font-weight:700;">Kitchen</span>`;
     }
   }
 
@@ -17642,7 +17649,7 @@ if (typeof document !== "undefined") {
       ? '<span class="shortcut-count">' + n + '</span>'
       : '<span class="shortcut-chev">›</span>';
     host.innerHTML =
-      '<div class="card shortcut-card" onclick="App.navigateTo(\'po\')">' +
+      '<div class="card shortcut-card po" onclick="App.navigateTo(\'po\')">' +
         '<div class="card-body">' +
           '<div class="shortcut-left">' +
             '<span class="shortcut-icon"><svg viewBox="0 0 24 24"><path d="M9 4h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M9 10h6M9 14h4"/></svg></span>' +
