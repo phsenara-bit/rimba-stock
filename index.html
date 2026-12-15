@@ -1583,6 +1583,75 @@ netlify-drawer {
   z-index: -9999 !important;
 }
 
+/* ── Unslop pass (15 Des 2026) ───────────────────────────────────────
+   Chrome sunyi: permukaan rata + hairline, ikon garis satu set, angka
+   tabular, label kalimat. Gradient/emoji/glow dibuang dari layar dalam. */
+.top-bar-action { display: inline-flex; align-items: center; justify-content: center; }
+.top-bar-action svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
+
+.tnum, .stat-value, .txn-qty, .asset-value, .shortcut-count { font-variant-numeric: tabular-nums; }
+
+/* Kartu aset: satu momen terang di beranda. Hijau pekat solid, tanpa gradient. */
+.asset-card { margin-bottom: 12px; background: #143a1d; color: #fff; border: none; box-shadow: none; }
+.asset-card .card-body { padding: 16px; }
+.asset-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.asset-label, .asset-month { font-size: .76rem; color: rgba(255,255,255,.68); }
+.asset-value { font-size: 1.6rem; font-weight: 600; letter-spacing: -.02em; margin: 6px 0 14px; }
+.asset-rows { display: flex; justify-content: space-between; gap: 16px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.16); }
+.asset-rows .k { display: block; font-size: .74rem; color: rgba(255,255,255,.68); }
+.asset-rows .v { display: block; font-size: .9rem; font-weight: 600; margin-top: 2px; color: #fff; }
+.asset-rows .v.in { color: #b9e0c2; }
+.asset-rows .v.out { color: #f6c9c6; }
+.asset-spoil { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.16); font-size: .78rem; color: #f3c9a3; }
+.asset-spoil strong { font-weight: 600; font-variant-numeric: tabular-nums; }
+.asset-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.16); }
+.asset-foot span { font-size: .7rem; color: rgba(255,255,255,.58); }
+.asset-sync { background: transparent; border: 1px solid rgba(255,255,255,.3); color: #fff; border-radius: 8px; padding: 5px 10px; font-size: .72rem; font-weight: 600; cursor: pointer; }
+
+/* Baris pintasan (PO & laporan): kartu putih, hairline, chevron. */
+.shortcut-card { margin-bottom: 10px; cursor: pointer; background: var(--surface); border: 1px solid var(--outline-variant); box-shadow: none; }
+.shortcut-card .card-body { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; }
+.shortcut-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.shortcut-icon { display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; background: var(--surface-container); color: var(--on-surface-variant); flex-shrink: 0; }
+.shortcut-icon svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.shortcut-title { font-size: .88rem; font-weight: 600; color: var(--on-surface); display: block; }
+.shortcut-sub { font-size: .76rem; color: var(--on-surface-variant); }
+.shortcut-count { min-width: 26px; height: 24px; line-height: 24px; text-align: center; padding: 0 8px; border-radius: 12px; background: #fbe7cd; color: #8a4b0a; font-weight: 700; font-size: .78rem; }
+.shortcut-chev { color: var(--on-surface-variant); font-size: 1.1rem; }
+
+/* Kartu statistik: ikon garis, angka tabular, label kalimat. */
+.stat-card { box-shadow: none; border: 1px solid var(--outline-variant); }
+.stat-icon { display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin-bottom: 10px; color: var(--on-surface-variant); font-size: 0; }
+.stat-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.stat-value { font-weight: 600; font-size: 1.5rem; letter-spacing: -.02em; }
+.stat-label { font-size: .78rem; }
+
+/* Riwayat: filter tenang, ikon garis, tanggal lokal. */
+.history-filter-card { box-shadow: none; border: 1px solid var(--outline-variant); }
+.filter-input-label { font-weight: 600; letter-spacing: 0; }
+.chip svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; margin-right: 4px; }
+.txn-row { box-shadow: none; border: 1px solid var(--outline-variant); }
+.txn-icon svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.txn-icon { font-size: 0; }
+.txn-date { letter-spacing: 0; display: block; }
+.txn-badge { font-size: .68rem; margin-right: 4px; font-weight: 600; }
+.txn-badge-new { background: #e0f2f1; color: #00695c; }
+.txn-badge-edit { background: #e3f2fd; color: #1e4e8c; }
+.txn-badge-del { background: #ffebee; color: #b3261e; }
+.txn-badge-spoil { background: #fdf0e3; color: #a4500a; }
+
+/* Avatar profil: inisial netral, bukan emoji. */
+.profile-avatar { width: 40px; height: 40px; font-size: .95rem; font-weight: 600; background: var(--surface-container); color: var(--on-surface-variant); }
+.profile-bar { margin-bottom: 16px; }
+
+/* Bottom nav: satu set ikon garis, label kalimat. */
+.nav-item .nav-icon { font-size: 0; }
+.nav-item .nav-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.nav-item.active .nav-icon svg { stroke: var(--primary); }
+
+/* Ikon dalam field form (bukan cuma login): satu ukuran, satu stroke. */
+.form-input-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; }
+
 </style>
   <link rel="icon" type="image/png" href="data:image/png;base64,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">
   <style>
@@ -1670,10 +1739,10 @@ netlify-drawer {
       <img src="data:image/png;base64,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" alt="Logo Rimba Alam" class="top-bar-logo-img">
       <span class="top-bar-title" id="topBarTitle">Dashboard</span>
       <div style="display:flex; align-items:center; gap:2px;">
-        <button class="top-bar-action" id="btnReportTopBar" onclick="App.navigateTo('report')" title="Laporan Rekapitulasi Stok" style="display:none;">📊</button>
-        <button class="top-bar-action" id="btnSettingsTopBar" onclick="App.navigateTo('settings')" title="Pengaturan & Kelola Barang" style="display:none;">⚙️</button>
-        <button class="top-bar-action" onclick="App.openChangePinDialog()" title="Pengaturan PIN Karyawan">🔑</button>
-        <button class="top-bar-action" onclick="App.confirmLogout()" title="Keluar">🚪</button>
+        <button class="top-bar-action" id="btnReportTopBar" onclick="App.navigateTo('report')" title="Laporan Rekapitulasi Stok" style="display:none;"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
+        <button class="top-bar-action" id="btnSettingsTopBar" onclick="App.navigateTo('settings')" title="Pengaturan & Kelola Barang" style="display:none;"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 17 4.6l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1.1z"/></svg></button>
+        <button class="top-bar-action" onclick="App.openChangePinDialog()" title="Pengaturan PIN Karyawan"><svg viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9 2 2-2 2 2 2-3 3-2-2-3 3"/></svg></button>
+        <button class="top-bar-action" onclick="App.confirmLogout()" title="Keluar"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>
       </div>
     </header>
 
@@ -1725,28 +1794,28 @@ netlify-drawer {
     <!-- Bottom Navigation -->
     <nav class="bottom-nav">
       <button class="nav-item active" data-page="dashboard" onclick="App.navigateTo('dashboard')">
-        <span class="nav-icon">🏠</span>
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10z"/></svg></span>
         <span>Beranda</span>
       </button>
       <button class="nav-item" data-page="po" id="navItemPo" onclick="App.navigateTo('po')" style="position:relative;">
-        <span class="nav-icon">📋</span>
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M9 4h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M9 10h6M9 14h4"/></svg></span>
         <span>PO</span>
         <span class="nav-badge" id="poBadge" style="display:none;">0</span>
       </button>
       <button class="nav-item" data-page="items" onclick="App.navigateTo('items')">
-        <span class="nav-icon">📦</span>
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></span>
         <span>Barang</span>
       </button>
       <button class="nav-item" data-page="input" id="navItemInput" onclick="App.navigateTo('input')">
-        <span class="nav-icon">✏️</span>
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4z"/></svg></span>
         <span>Input</span>
       </button>
       <button class="nav-item" data-page="history" onclick="App.navigateTo('history')">
-        <span class="nav-icon">🕒</span>
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
         <span>Riwayat</span>
       </button>
       <button class="nav-item" data-page="alerts" onclick="App.navigateTo('alerts')" style="position:relative;">
-        <span class="nav-icon">⚠️</span>
+        <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3L12 3z"/><path d="M12 9v4M12 17h.01"/></svg></span>
         <span>Peringatan</span>
         <span class="nav-badge" id="alertBadge" style="display:none;">0</span>
       </button>
@@ -12907,10 +12976,11 @@ const App = (() => {
     }
 
     document.querySelectorAll(".profile-bar").forEach(bar => {
+      const initial = (user.name || "?").trim().charAt(0).toUpperCase();
       bar.innerHTML = `
-        <div class="profile-avatar">${user.avatar || '👤'}</div>
+        <div class="profile-avatar">${esc(initial)}</div>
         <div class="profile-info">
-          <div class="profile-name" style="font-size: 1.08rem; font-weight: 800;">${esc(user.name)}</div>
+          <div class="profile-name" style="font-size: 1.02rem; font-weight: 600;">${esc(user.name)}</div>
         </div>
       `;
     });
@@ -13007,81 +13077,79 @@ const App = (() => {
       <div id="poPriorityCard"></div>
 
       ${canViewMoney ? `
-      <!-- 💰 RINGKASAN FINANSIAL STOK RIMBA ALAM (HANYA DITAMPILKAN UNTUK ADMIN) -->
-      <div class="card" style="margin-bottom: 12px; background: linear-gradient(135deg, #1b5e20, #2e7d32); color: white; border: none; box-shadow: 0 4px 12px rgba(27,94,32,0.25);">
-        <div class="card-body" style="padding: 14px 16px;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span style="font-size: .72rem; text-transform: uppercase; letter-spacing: .5px; opacity: 0.9;">💰 Total Nilai Aset Stok</span>
-            <span style="font-size: .72rem; background: rgba(255,255,255,0.2); padding: 2px 8px; border-radius: 12px; font-weight:600;">${stats.activeMonthName || "November 2026"}</span>
+      <!-- Ringkasan nilai aset stok (admin) — satu momen terang di beranda -->
+      <div class="card asset-card">
+        <div class="card-body">
+          <div class="asset-head">
+            <span class="asset-label">Total nilai aset stok</span>
+            <span class="asset-month">${stats.activeMonthName || "November 2026"}</span>
           </div>
-          <div style="font-size: 1.5rem; font-weight: 800; margin: 4px 0 10px 0; letter-spacing: -.5px;">
+          <div class="asset-value">
             ${DataService.formatRupiah(stats.totalNilaiStokAset)}
           </div>
-          <div style="display:flex; justify-content:space-between; gap: 8px; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 8px; font-size: .76rem;">
+          <div class="asset-rows">
             <div>
-              <span style="opacity: 0.85;">📥 Belanja (Rupiah Masuk):</span>
-              <strong style="display:block; color: #c8e6c9; font-size:.84rem; margin-top:2px;">${DataService.formatRupiah(stats.totalRupiahMasuk)}</strong>
+              <span class="k">Belanja</span>
+              <span class="v in">${DataService.formatRupiah(stats.totalRupiahMasuk)}</span>
             </div>
-            <div style="text-align: right;">
-              <span style="opacity: 0.85;">📤 Pemakaian (Rupiah Keluar):</span>
-              <strong style="display:block; color: #ffcdd2; font-size:.84rem; margin-top:2px;">${DataService.formatRupiah(stats.totalRupiahKeluar)}</strong>
+            <div style="text-align:right">
+              <span class="k">Pemakaian</span>
+              <span class="v out">${DataService.formatRupiah(stats.totalRupiahKeluar)}</span>
             </div>
           </div>
           ${(stats.totalRupiahSpoil > 0 || stats.totalSpoilQty > 0) ? `
-          <div style="margin-top:8px; padding:6px 10px; background:rgba(230,81,0,0.35); border-radius:8px; display:flex; justify-content:space-between; align-items:center; font-size:.76rem;">
-            <span style="color:#ffe0b2;">🗑️ Kerugian Spoil (${stats.totalSpoilQty} item):</span>
-            <strong style="color:#ffcc80; font-weight:800; font-size:.84rem;">${DataService.formatRupiah(stats.totalRupiahSpoil)}</strong>
+          <div class="asset-spoil">
+            <span>Kerugian spoil (${stats.totalSpoilQty} item)</span>
+            <strong>${DataService.formatRupiah(stats.totalRupiahSpoil)}</strong>
           </div>
           ` : ''}
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; padding-top:6px; border-top:1px dashed rgba(255,255,255,0.2);">
-            <span style="font-size:.68rem; opacity:.85;">📊 Data Live Terhubung ke Spreadsheet</span>
-            <button type="button" onclick="App.syncFromSpreadsheetUI()" style="background:rgba(255,255,255,0.25); border:none; color:white; border-radius:12px; padding:3px 10px; font-size:.7rem; font-weight:700; cursor:pointer;">
-              🔄 Sinkronkan Sheet
-            </button>
+          <div class="asset-foot">
+            <span>Data live tersambung ke Spreadsheet</span>
+            <button type="button" class="asset-sync" onclick="App.syncFromSpreadsheetUI()">Sinkronkan</button>
           </div>
         </div>
       </div>
 
-      <!-- Shortcut Laporan Rekapitulasi Data Stok (Khusus Admin & Super Admin) -->
-      <div class="card" style="margin-bottom:12px; cursor:pointer; background:linear-gradient(135deg, #0d47a1, #1565c0); color:white; border:none; box-shadow:0 3px 10px rgba(13,71,161,0.25);" onclick="App.navigateTo('report')">
-        <div class="card-body" style="display:flex; align-items:center; justify-content:space-between; padding:12px 14px;">
-          <div style="display:flex; align-items:center; gap:10px;">
-            <span style="font-size:1.4rem;">📊</span>
-            <div>
-              <strong style="font-size:.88rem; display:block;">Laporan Rekapitulasi Data Stok</strong>
-              <span style="font-size:.74rem; opacity:.9;">Tarik rekap belanja masuk, pemakaian, kerugian spoil & nilai aset per tanggal</span>
+      <!-- Pintasan laporan rekapitulasi -->
+      <div class="card shortcut-card" onclick="App.navigateTo('report')">
+        <div class="card-body">
+          <div class="shortcut-left">
+            <span class="shortcut-icon"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+            <div style="min-width:0">
+              <span class="shortcut-title">Laporan Rekapitulasi Data Stok</span>
+              <span class="shortcut-sub">Rekap belanja, pemakaian, spoil, dan nilai aset per tanggal</span>
             </div>
           </div>
-          <span style="font-size:1.1rem; opacity:.8;">›</span>
+          <span class="shortcut-chev">›</span>
         </div>
       </div>
       ` : ""}
 
       <div class="stat-grid">
         <div class="stat-card" onclick="App.navigateTo('items')" title="Buka Daftar Barang">
-          <div class="stat-icon">📦</div>
+          <div class="stat-icon"><svg viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg></div>
           <div class="stat-value">${stats.totalItems}</div>
-          <div class="stat-label">Total Item Terdaftar ›</div>
+          <div class="stat-label">Total item terdaftar</div>
         </div>
         <div class="stat-card" onclick="App.navigateTo('alerts')" title="Buka Peringatan Stok">
-          <div class="stat-icon">⚠️</div>
+          <div class="stat-icon"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3L12 3z"/><path d="M12 9v4M12 17h.01"/></svg></div>
           <div class="stat-value text-warning">${stats.lowStockCount}</div>
-          <div class="stat-label">Stok Menipis ›</div>
+          <div class="stat-label">Stok menipis</div>
         </div>
         <div class="stat-card" onclick="App.navigateToHistory('IN')" title="Buka Riwayat Stok Masuk">
-          <div class="stat-icon">📥</div>
+          <div class="stat-icon"><svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
           <div class="stat-value text-success">${stats.totalInQty}</div>
-          <div class="stat-label">Barang Masuk ${stats.todayIn > 0 ? `(${stats.todayIn} hari ini)` : '›'}</div>
+          <div class="stat-label">Barang masuk ${stats.todayIn > 0 ? `(${stats.todayIn} hari ini)` : ''}</div>
         </div>
         <div class="stat-card" onclick="App.navigateToHistory('OUT')" title="Buka Riwayat Stok Keluar">
-          <div class="stat-icon">📤</div>
+          <div class="stat-icon"><svg viewBox="0 0 24 24"><path d="M12 14V4M8 8l4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
           <div class="stat-value text-danger">${stats.totalOutQty}</div>
-          <div class="stat-label">Barang Keluar ${stats.todayOut > 0 ? `(${stats.todayOut} hari ini)` : '›'}</div>
+          <div class="stat-label">Barang keluar ${stats.todayOut > 0 ? `(${stats.todayOut} hari ini)` : ''}</div>
         </div>
       </div>
 
       <div class="section-header mt-16">
-        <span class="section-title">🕒 Riwayat Transaksi Terakhir</span>
+        <span class="section-title">Riwayat transaksi terakhir</span>
         <button class="section-link" onclick="App.navigateTo('history')">Lihat semua</button>
       </div>
       ${recentTxns.length > 0 ? `
@@ -13101,9 +13169,9 @@ const App = (() => {
     const container = document.getElementById("itemsContent");
     container.innerHTML = `
       <div class="search-wrap">
-        <span class="search-icon">🔍</span>
+        <span class="search-icon"><svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.3-4.3"/></svg></span>
         <input type="text" class="search-input" id="itemSearchBox"
-               placeholder="Masukan nama item"
+               placeholder="Cari nama item"
                oninput="App.handleItemListSearch(this.value)"
                autocomplete="off">
         <button class="search-clear" id="itemSearchClear" onclick="App.clearItemSearch()">✕</button>
@@ -13112,14 +13180,14 @@ const App = (() => {
 
       <div class="chip-row">
         <button class="chip ${itemDivFilter === 'ALL' ? 'active' : ''}" onclick="App.filterItemDiv('ALL')">Semua</button>
-        <button class="chip ${itemDivFilter === 'KITCHEN' ? 'active' : ''}" onclick="App.filterItemDiv('KITCHEN')">🍳 Kitchen</button>
-        <button class="chip ${itemDivFilter === 'BAR' ? 'active' : ''}" onclick="App.filterItemDiv('BAR')">☕ Barista</button>
-        <button class="chip ${itemDivFilter === 'PASTRY' ? 'active' : ''}" onclick="App.filterItemDiv('PASTRY')">🍰 Pastry</button>
-        <button class="chip ${itemDivFilter === 'LAINNYA' ? 'active' : ''}" onclick="App.filterItemDiv('LAINNYA')">📦 Lain-Lain</button>
+        <button class="chip ${itemDivFilter === 'KITCHEN' ? 'active' : ''}" onclick="App.filterItemDiv('KITCHEN')">Kitchen</button>
+        <button class="chip ${itemDivFilter === 'BAR' ? 'active' : ''}" onclick="App.filterItemDiv('BAR')">Barista</button>
+        <button class="chip ${itemDivFilter === 'PASTRY' ? 'active' : ''}" onclick="App.filterItemDiv('PASTRY')">Pastry</button>
+        <button class="chip ${itemDivFilter === 'LAINNYA' ? 'active' : ''}" onclick="App.filterItemDiv('LAINNYA')">Lain-lain</button>
       </div>
 
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <span style="font-size:.78rem; font-weight:700; color:var(--on-surface-variant);">KLIK NAMA UNTUK DETAIL & RIWAYAT</span>
+        <span style="font-size:.78rem; font-weight:600; color:var(--on-surface-variant);">Ketuk nama barang untuk detail &amp; riwayat</span>
       </div>
 
       <div class="item-list" id="itemListContainer"></div>
@@ -13142,7 +13210,7 @@ const App = (() => {
     }
 
     if (items.length === 0) {
-      container.innerHTML = `<div class="empty-state"><div class="empty-state-icon">🔍</div><div class="empty-state-text">Tidak ada item yang cocok</div></div>`;
+      container.innerHTML = `<div class="empty-state"><div class="empty-state-text">Tidak ada barang yang cocok</div></div>`;
       return;
     }
 
@@ -13165,16 +13233,16 @@ const App = (() => {
           <div class="item-right">
             <div style="text-align:right;">
               ${isMinus ? `
-                <div style="background:#fee2e2; color:#991b1b; border:1px solid #f87171; border-radius:6px; padding:2px 6px; font-weight:800; font-size:.76rem; display:inline-block;">
-                  ⚠️ MINUS ${stockNum.toLocaleString("id-ID", { maximumFractionDigits: 3 })}
+                <div style="background:#fee2e2; color:#991b1b; border:1px solid #f0b4b4; border-radius:6px; padding:2px 6px; font-weight:600; font-size:.76rem; display:inline-block;">
+                  MINUS ${stockNum.toLocaleString("id-ID", { maximumFractionDigits: 3 })}
                 </div>
               ` : `
                 <div class="item-stock-val ${isLow ? 'low' : 'ok'}">${stockNum.toLocaleString("id-ID", { maximumFractionDigits: 3 })}</div>
               `}
               <div class="item-stock-unit">${esc(it.unit)}</div>
             </div>
-            <button type="button" class="btn-item-input" onclick="event.stopPropagation(); App.goToInputWithItem(${it.id})" title="Input Stok Langsung">
-              ➕ Input
+            <button type="button" class="btn-item-input" onclick="event.stopPropagation(); App.goToInputWithItem(${it.id})" title="Input stok">
+              Input
             </button>
           </div>
         </div>
@@ -13470,9 +13538,9 @@ const App = (() => {
       <div class="form-group">
         <label class="form-label">Pilih Barang <span class="text-danger">*</span></label>
         <div class="search-wrap">
-          <span class="search-icon">🔍</span>
+          <span class="search-icon"><svg viewBox="0 0 24 24" style="width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.3-4.3"/></svg></span>
           <input type="text" class="search-input" id="inputItemSearch"
-                 placeholder="Masukan nama item"
+                 placeholder="Cari nama item"
                  oninput="App.handleInputItemSearch(this.value)"
                  onfocus="App.handleInputItemSearch(this.value)"
                  autocomplete="off">
@@ -13495,11 +13563,11 @@ const App = (() => {
         <label class="form-label">Tipe Mutasi <span class="text-danger">*</span></label>
         <div class="type-toggle" style="display:flex; gap:6px;">
           <button type="button" class="type-btn type-in ${txnType === 'IN' ? 'active' : ''}" style="flex:1;"
-                  onclick="App.setTxnType('IN')">📥 MASUK</button>
+                  onclick="App.setTxnType('IN')">Masuk</button>
           <button type="button" class="type-btn type-out ${txnType === 'OUT' ? 'active' : ''}" style="flex:1;"
-                  onclick="App.setTxnType('OUT')">📤 KELUAR</button>
+                  onclick="App.setTxnType('OUT')">Keluar</button>
           <button type="button" class="type-btn type-spoil ${txnType === 'SPOIL' ? 'active' : ''}" style="flex:1;"
-                  onclick="App.setTxnType('SPOIL')">🗑️ SPOIL</button>
+                  onclick="App.setTxnType('SPOIL')">Spoil</button>
         </div>
       </div>
 
@@ -13551,7 +13619,7 @@ const App = (() => {
       <div class="form-group">
         <label class="form-label">Nama Staff</label>
         <div class="form-input-icon-wrap">
-          <span class="form-input-icon">👤</span>
+          <span class="form-input-icon"><svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
           <input type="text" id="inputStaff" class="form-input" 
                  value="${user ? esc(user.name) : 'Staff'}"
                  readonly
@@ -13559,7 +13627,7 @@ const App = (() => {
                  placeholder="Nama petugas">
         </div>
         <div class="form-hint" style="color: var(--primary); font-weight: 600; display: flex; align-items: center; gap: 4px; margin-top: 4px;">
-          <span>🔒</span> Terbaca otomatis dari akun login: <strong>${user ? esc(user.name) : 'Staff'}</strong>
+          Terbaca otomatis dari akun login: <strong>${user ? esc(user.name) : 'Staff'}</strong>
         </div>
       </div>
 
@@ -13571,7 +13639,7 @@ const App = (() => {
 
       <!-- Submit -->
       <button class="btn btn-primary btn-block mt-8" onclick="App.confirmSubmit()">
-        💾 Simpan Transaksi
+        Simpan transaksi
       </button>
     `;
 
@@ -13947,7 +14015,7 @@ const App = (() => {
       <div class="history-filter-card">
         <!-- Date Quick Chips -->
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:4px;">
-          <span class="filter-input-label">📅 RENTANG TANGGAL:</span>
+          <span class="filter-input-label">Rentang tanggal</span>
           <div class="chip-row" style="margin-bottom:0; gap:4px;">
             <button class="chip hist-date-chip ${historyStartDate === todayStr && historyEndDate === todayStr ? 'active' : ''}" id="preset_TODAY" onclick="App.setHistoryDatePreset('TODAY')" style="padding:3px 8px; font-size:.72rem;">Hari Ini</button>
             <button class="chip hist-date-chip" id="preset_7DAYS" onclick="App.setHistoryDatePreset('7DAYS')" style="padding:3px 8px; font-size:.72rem;">7 Hari</button>
@@ -13959,21 +14027,19 @@ const App = (() => {
         <!-- Date Inputs (Default Hari Ini) -->
         <div class="date-range-row">
           <div class="filter-input-wrap">
-            <label class="filter-input-label" for="histStartDate">Dari Tanggal</label>
+            <label class="filter-input-label" for="histStartDate">Dari tanggal</label>
             <input type="date" id="histStartDate" class="filter-date-input" value="${historyStartDate}" onchange="App.handleHistoryDateChange()">
           </div>
           <div class="filter-input-wrap">
-            <label class="filter-input-label" for="histEndDate">Sampai Tanggal</label>
+            <label class="filter-input-label" for="histEndDate">Sampai tanggal</label>
             <input type="date" id="histEndDate" class="filter-date-input" value="${historyEndDate}" onchange="App.handleHistoryDateChange()">
           </div>
         </div>
 
         <!-- Filter Nama Karyawan (KHUSUS ADMIN ONLY) -->
         ${isAdmin ? `
-        <div class="filter-input-wrap" style="margin-top:8px; padding-top:8px; border-top:1px dashed rgba(0,0,0,0.12);">
-          <label class="filter-input-label" for="histStaffSelect" style="color:var(--primary); font-weight:700;">
-            👤 FILTER KARYAWAN (ADMIN ONLY):
-          </label>
+        <div class="filter-input-wrap" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--outline-variant);">
+          <label class="filter-input-label" for="histStaffSelect">Karyawan</label>
           <select id="histStaffSelect" class="filter-select-input" onchange="App.handleHistoryStaffChange(this.value)">
             <option value="ALL" ${historyStaff === 'ALL' ? 'selected' : ''}>-- Semua Karyawan / Staf --</option>
             ${staffList.map(s => `<option value="${esc(s)}" ${historyStaff === s ? 'selected' : ''}>${esc(s)}</option>`).join("")}
@@ -13986,12 +14052,12 @@ const App = (() => {
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px;">
         <div class="chip-row" style="margin-bottom:0;">
           <button class="chip ${historyFilter === 'ALL' ? 'active' : ''}" id="histAll" onclick="App.filterHistory('ALL')">Semua</button>
-          <button class="chip ${historyFilter === 'IN' ? 'active' : ''}" id="histIn" onclick="App.filterHistory('IN')">📥 Masuk</button>
-          <button class="chip ${historyFilter === 'OUT' ? 'active' : ''}" id="histOut" onclick="App.filterHistory('OUT')">📤 Keluar</button>
-          <button class="chip ${historyFilter === 'SPOIL' ? 'active' : ''}" id="histSpoil" onclick="App.filterHistory('SPOIL')">🗑️ Spoil</button>
+          <button class="chip ${historyFilter === 'IN' ? 'active' : ''}" id="histIn" onclick="App.filterHistory('IN')"><svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Masuk</button>
+          <button class="chip ${historyFilter === 'OUT' ? 'active' : ''}" id="histOut" onclick="App.filterHistory('OUT')"><svg viewBox="0 0 24 24"><path d="M12 14V4M8 8l4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Keluar</button>
+          <button class="chip ${historyFilter === 'SPOIL' ? 'active' : ''}" id="histSpoil" onclick="App.filterHistory('SPOIL')"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg>Spoil</button>
         </div>
         <button type="button" class="btn btn-outline" style="font-size:.74rem; padding:6px 10px; display:flex; align-items:center; gap:4px; white-space:nowrap;" onclick="DataService.exportTransactionsToCSV()">
-          <span>📥</span> CSV
+          <span><svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block"><path d="M12 3v12M8 11l4 4 4-4M4 19v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1"/></svg></span> CSV
         </button>
       </div>
 
@@ -14137,6 +14203,15 @@ const App = (() => {
     list.innerHTML = txns.map(renderTxnRow).join("");
   }
 
+  // Tanggal pendek lokal ("15 Des 2026") — daftar & filter jadi satu format.
+  const _ID_MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+  function _fmtTxnDate(s) {
+    const m = String(s || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return String(s || "");
+    const mi = parseInt(m[2], 10) - 1;
+    return parseInt(m[3], 10) + " " + (_ID_MONTHS_SHORT[mi] || m[2]) + " " + m[1];
+  }
+
   function renderTxnRow(txn) {
     const isAddItem = txn.type === "ADD_ITEM";
     const isEditItem = txn.type === "EDIT_ITEM";
@@ -14148,31 +14223,39 @@ const App = (() => {
     const totalRp = Number(txn.totalRupiah) || ((Number(txn.qty) || 0) * (Number(txn.unitPrice) || 0));
     const wasEdited = !!txn.editedBy;
 
-    let icon = isIn ? "📥" : "📤";
+    // Satu set ikon garis, satu ukuran, satu stroke — emoji dibuang (unslop 15 Des).
+    const ICON_IN = '<svg viewBox="0 0 24 24"><path d="M12 3v10M8 9l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>';
+    const ICON_OUT = '<svg viewBox="0 0 24 24"><path d="M12 14V4M8 8l4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>';
+    const ICON_TRASH = '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/></svg>';
+    const ICON_PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+    const ICON_TAG = '<svg viewBox="0 0 24 24"><path d="M20 12l-8 8-9-9V4h7l10 8z"/><circle cx="7.5" cy="7.5" r="1"/></svg>';
+
+    let icon = isIn ? ICON_IN : ICON_OUT;
     let iconClass = isIn ? "in" : "out";
-    let qtyDisplay = `${isIn ? '+' : '-'}${DataService.parseQuantity(txn.qty).toLocaleString("id-ID", { maximumFractionDigits: 3 })}`;
+    const unitTxt = txn.unit ? " " + esc(txn.unit) : "";
+    let qtyDisplay = `${isIn ? '+' : '-'}${DataService.parseQuantity(txn.qty).toLocaleString("id-ID", { maximumFractionDigits: 3 })}${unitTxt}`;
     let typeBadge = "";
 
     if (isAddItem) {
-      icon = "✨";
+      icon = ICON_PLUS;
       iconClass = "in";
-      qtyDisplay = txn.qty > 0 ? `+${txn.qty}` : "Baru";
-      typeBadge = `<span class="badge" style="background:#e0f2f1; color:#00695c; font-size:.68rem; margin-right:4px;">✨ Barang Baru</span>`;
+      qtyDisplay = txn.qty > 0 ? `+${txn.qty}${unitTxt}` : "Baru";
+      typeBadge = `<span class="badge txn-badge txn-badge-new">Barang baru</span>`;
     } else if (isEditItem) {
-      icon = "🏷️";
+      icon = ICON_TAG;
       iconClass = "revisi";
       qtyDisplay = (txn.unitPrice > 0) ? DataService.formatRupiah(txn.unitPrice) : "Ubah";
-      typeBadge = `<span class="badge" style="background:#e3f2fd; color:#1565c0; font-size:.68rem; margin-right:4px; font-weight:700;">🏷️ Revisi</span>`;
+      typeBadge = `<span class="badge txn-badge txn-badge-edit">Revisi</span>`;
     } else if (isDeleteItem) {
-      icon = "🗑️";
+      icon = ICON_TRASH;
       iconClass = "hapus";
       qtyDisplay = "Hapus";
-      typeBadge = `<span class="badge" style="background:#ffebee; color:#c62828; font-size:.68rem; margin-right:4px; font-weight:700;">🗑️ Dihapus</span>`;
+      typeBadge = `<span class="badge txn-badge txn-badge-del">Dihapus</span>`;
     } else if (isSpoil) {
-      icon = "🗑️";
+      icon = ICON_TRASH;
       iconClass = "spoil";
-      qtyDisplay = `-${DataService.parseQuantity(txn.qty).toLocaleString("id-ID", { maximumFractionDigits: 3 })}`;
-      typeBadge = `<span class="badge" style="background:#fff3e0; color:#e65100; font-size:.68rem; margin-right:4px; font-weight:700;">🗑️ SPOIL</span>`;
+      qtyDisplay = `-${DataService.parseQuantity(txn.qty).toLocaleString("id-ID", { maximumFractionDigits: 3 })}${unitTxt}`;
+      typeBadge = `<span class="badge txn-badge txn-badge-spoil">Spoil</span>`;
     }
 
     let detailDesc = "";
@@ -14182,7 +14265,7 @@ const App = (() => {
       detailDesc = `Ditambahkan oleh <strong>${esc(txn.staff || "Admin")}</strong>`;
     } else if (isEditItem) {
       const cleanNotes = (txn.notes || "").replace(/^Koreksi data:\s*/i, "").trim();
-      detailDesc = `Diubah oleh <strong>${esc(txn.staff || "Admin")}</strong><br><span style="color:#d84315; font-size:.76rem; font-weight:700;">✏️ ${esc(cleanNotes || "Perubahan info barang")}</span>`;
+      detailDesc = `Diubah oleh <strong>${esc(txn.staff || "Admin")}</strong><br><span style="color:#c2410c; font-size:.76rem; font-weight:600;">${esc(cleanNotes || "Perubahan info barang")}</span>`;
     } else if (isSpoil) {
       detailDesc = `${esc(txn.staff)} · <span style="color:#d32f2f; font-weight:700;">[${esc(txn.spoilReason || 'Rusak/Basi')}]</span> ${esc(txn.notes && !txn.notes.startsWith('[SPOIL') ? txn.notes : '')}`;
     } else if (/^Penerimaan PO-/i.test(String(txn.notes || "")) || /^Penerimaan PO-/i.test(String(txn.notes || "").replace(/\s*\(diterima oleh.*\)$/i, ""))) {
@@ -14212,19 +14295,19 @@ const App = (() => {
           </div>
           <div class="txn-right" style="display:flex; flex-direction:column; align-items:flex-end;">
             <div class="txn-qty ${iconClass}">${qtyDisplay}</div>
-            <div class="txn-date">${txn.date}</div>
+            <div class="txn-date">${_fmtTxnDate(txn.date)}</div>
             ${canEditMutation ? `
-            <button type="button" class="btn btn-outline btn-sm" style="font-size:.7rem; padding:3px 8px; margin-top:4px;" onclick="App.openEditMutationDialog('${txn.id}')" title="Koreksi Mutasi Ini (Admin Only)">
-              ✏️ Koreksi
+            <button type="button" class="btn btn-outline btn-sm" style="font-size:.7rem; padding:3px 8px; margin-top:4px;" onclick="App.openEditMutationDialog('${txn.id}')" title="Koreksi Mutasi Ini">
+              Koreksi
             </button>
             ` : ''}
           </div>
         </div>
 
         ${wasEdited ? `
-        <div style="background:#e3f2fd; border-left:3px solid #1565c0; border-radius:4px; padding:4px 8px; font-size:.72rem; color:#0d47a1; margin-top:2px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
-          <span>✏️ <strong>Koreksi:</strong> dari <strong>${txn.originalQty}</strong> ke <strong>${txn.qty}</strong> (Diedit oleh: <strong>${esc(txn.editedBy)}</strong>)</span>
-          ${txn.editReason ? `<span style="font-style:italic; color:#1565c0;">"${esc(txn.editReason)}"</span>` : ''}
+        <div style="background:#f4f6fb; border-left:3px solid #5b7fb3; border-radius:4px; padding:4px 8px; font-size:.72rem; color:#31465f; margin-top:2px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
+          <span><strong>Koreksi:</strong> dari <strong>${txn.originalQty}</strong> ke <strong>${txn.qty}</strong> (diedit oleh <strong>${esc(txn.editedBy)}</strong>)</span>
+          ${txn.editReason ? `<span style="font-style:italic; color:#5b7fb3;">"${esc(txn.editReason)}"</span>` : ''}
         </div>
         ` : ''}
       </div>
@@ -14420,7 +14503,7 @@ const App = (() => {
               <div class="search-wrap">
                 <span class="search-icon">🔍</span>
                 <input type="text" class="search-input" id="priceSearchInput"
-                       placeholder="Masukan nama item"
+                       placeholder="Cari nama item"
                        oninput="App.handlePriceSearch(this.value)"
                        autocomplete="off">
                 <button class="search-clear" id="priceSearchClear" onclick="App.clearPriceSearch()">✕</button>
@@ -15485,15 +15568,15 @@ const App = (() => {
   function getDivisionBadge(division) {
     const d = (division || "").toUpperCase();
     if (d === "ADMIN" || d === "ALL") {
-      return `<span class="badge" style="background:#e8eaf6; color:#283593; font-weight:700;">🛡️ Admin</span>`;
+      return `<span class="badge" style="background:#e8eaf6; color:#283593; font-weight:600;">Admin</span>`;
     } else if (d === "BAR" || d === "BARISTA") {
-      return `<span class="badge" style="background:#e0f2fe; color:#0369a1; font-weight:700;">☕ Barista</span>`;
+      return `<span class="badge" style="background:#e0f2fe; color:#0369a1; font-weight:600;">Barista</span>`;
     } else if (d === "PASTRY") {
-      return `<span class="badge" style="background:#f3e5f5; color:#6a1b9a; font-weight:700;">🍰 Pastry</span>`;
+      return `<span class="badge" style="background:#f3e5f5; color:#6a1b9a; font-weight:600;">Pastry</span>`;
     } else if (d === "LAINNYA") {
-      return `<span class="badge" style="background:#fff3e0; color:#e65100; font-weight:700;">📦 Lain-Lain</span>`;
+      return `<span class="badge" style="background:#fff3e0; color:#a4500a; font-weight:600;">Lain-lain</span>`;
     } else {
-      return `<span class="badge" style="background:#e8f5e9; color:#2e7d32; font-weight:700;">🍳 Kitchen</span>`;
+      return `<span class="badge" style="background:#e8f5e9; color:#2e7d32; font-weight:600;">Kitchen</span>`;
     }
   }
 
@@ -17556,16 +17639,16 @@ if (typeof document !== "undefined") {
       sub = n ? n + " PO kamu sedang diproses" : "Belum ada PO berjalan";
     }
     var right = n
-      ? '<span style="min-width:26px;height:26px;line-height:26px;text-align:center;padding:0 8px;border-radius:13px;background:#fff;color:#b45309;font-weight:800;font-size:.82rem;">' + n + '</span>'
-      : '<span style="font-size:1.1rem;opacity:.85;">›</span>';
+      ? '<span class="shortcut-count">' + n + '</span>'
+      : '<span class="shortcut-chev">›</span>';
     host.innerHTML =
-      '<div class="card" style="margin-bottom:12px;cursor:pointer;border:none;color:#fff;background:linear-gradient(135deg,#b45309,#d97706);box-shadow:0 3px 10px rgba(180,83,9,.28);" onclick="App.navigateTo(\'po\')">' +
-        '<div class="card-body" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;">' +
-          '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
-            '<span style="font-size:1.4rem;">📋</span>' +
-            '<div style="min-width:0;">' +
-              '<strong style="font-size:.88rem;display:block;">Purchase Order</strong>' +
-              '<span style="font-size:.74rem;opacity:.95;">' + esc(sub) + '</span>' +
+      '<div class="card shortcut-card" onclick="App.navigateTo(\'po\')">' +
+        '<div class="card-body">' +
+          '<div class="shortcut-left">' +
+            '<span class="shortcut-icon"><svg viewBox="0 0 24 24"><path d="M9 4h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M9 10h6M9 14h4"/></svg></span>' +
+            '<div style="min-width:0">' +
+              '<span class="shortcut-title">Purchase Order</span>' +
+              '<span class="shortcut-sub">' + esc(sub) + '</span>' +
             '</div>' +
           '</div>' + right +
         '</div>' +
@@ -17720,14 +17803,14 @@ if (typeof document !== "undefined") {
 
     el.innerHTML =
       '<div style="margin-bottom:12px;">' +
-        '<div style="font-weight:800;font-size:1.05rem;">📋 Purchase Order</div>' +
+        '<div style="font-weight:600;font-size:1.05rem;">Purchase Order</div>' +
         '<div style="font-size:.75rem;color:var(--on-surface-variant);">Permintaan barang ke supplier</div>' +
       '</div>' +
       (isAdmin() ? '' :
-        '<button type="button" class="btn btn-primary" style="width:100%;padding:15px;font-size:.95rem;font-weight:800;margin-bottom:14px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;" onclick="PO.openCreate()">🧺 Buat PO Baru</button>') +
+        '<button type="button" class="btn btn-primary" style="width:100%;padding:15px;font-size:.95rem;font-weight:800;margin-bottom:14px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;" onclick="PO.openCreate()">Buat PO baru</button>') +
       (isAdmin() ? adminFilterBar() : '') +
       '<div id="poList"><div style="text-align:center;padding:24px;color:var(--on-surface-variant);font-size:.82rem;">Memuat PO…</div></div>' +
-      (isAdmin() ? '<div style="margin-top:16px;text-align:center;"><button type="button" class="btn btn-outline" onclick="PO.openTemplate()">✏️ Template Pesan WA</button></div>' : '');
+      (isAdmin() ? '<div style="margin-top:16px;text-align:center;"><button type="button" class="btn btn-outline" onclick="PO.openTemplate()">Template pesan WA</button></div>' : '');
 
     // Satu permintaan saja: listpo sudah membawa counts (badge), jadi
     // tidak perlu nembak pocount lagi — request ke Apps Script itu mahal.
@@ -17870,7 +17953,7 @@ if (typeof document !== "undefined") {
         '<span style="font-size:.66rem;font-weight:800;color:#fff;background:' + STATUS_COLOR[p.status] + ';border-radius:999px;padding:3px 9px;white-space:nowrap;">' + STATUS_LABEL[p.status] + '</span>' +
       '</div>' +
       lines +
-      (p.notes ? '<div style="font-size:.72rem;color:var(--on-surface-variant);margin-top:6px;">📝 ' + esc(p.notes) + '</div>' : '') +
+      (p.notes ? '<div style="font-size:.72rem;color:var(--on-surface-variant);margin-top:6px;">' + esc(p.notes) + '</div>' : '') +
       lastBy +
       (actions ? '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">' + actions + '</div>' : '') +
       '<div style="font-size:.68rem;color:var(--primary);margin-top:8px;font-weight:700;">Lihat riwayat status ›</div>' +
@@ -17959,7 +18042,7 @@ if (typeof document !== "undefined") {
         '<div style="margin-top:6px;">' + steps + '</div>' +
         '<div style="font-size:.74rem;font-weight:800;margin-top:12px;">Barang</div>' +
         lines +
-        (p.notes ? '<div style="font-size:.72rem;color:var(--on-surface-variant);margin-top:6px;">📝 ' + esc(p.notes) + '</div>' : '') +
+        (p.notes ? '<div style="font-size:.72rem;color:var(--on-surface-variant);margin-top:6px;">' + esc(p.notes) + '</div>' : '') +
       '</div>' +
       '<div class="dialog-actions">' +
         '<button class="btn btn-outline" onclick="PO.closeDialog()">Tutup</button>' +

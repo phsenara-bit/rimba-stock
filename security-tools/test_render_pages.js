@@ -155,9 +155,9 @@ console.log("\n=== 4. Warna/badge tipe dipertahankan ===");
   ok("baris MASUK pakai ikon .in", htmlList.includes('txn-icon in'));
   ok("baris KELUAR pakai ikon .out", htmlList.includes('txn-icon out'));
   ok("baris SPOIL pakai ikon .spoil", htmlList.includes('txn-icon spoil'));
-  ok("badge SPOIL ada", htmlList.includes("🗑️ SPOIL"));
+  ok("badge SPOIL ada", htmlList.includes("txn-badge-spoil"));
   ok("baris REVISI pakai ikon .revisi", htmlList.includes('txn-icon revisi'));
-  ok("badge Revisi ada", htmlList.includes("🏷️ Revisi"));
+  ok("badge Revisi ada", htmlList.includes("txn-badge-edit"));
 }
 
 // ── 5. Baris dengan tanggal aneh tidak mematikan halaman ─────────────────
