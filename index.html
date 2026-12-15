@@ -295,7 +295,8 @@ img { max-width: 100%; height: auto; }
      ini menggeser seluruh blok login naik supaya input user/PIN mendekati
      tengah viewport (request user 12 Des 2026). */
   padding-bottom: 200px;
-  background: linear-gradient(145deg, #1b5e20 0%, #2e7d32 50%, #388e3c 100%);
+  /* Satu permukaan hijau pekat, tanpa gradient (unslop: chrome sunyi). */
+  background: #143a1d;
   color: #fff;
 }
 
@@ -312,11 +313,10 @@ img { max-width: 100%; height: auto; }
 }
 
 .login-logo-img {
-  width: 140px;
+  width: 120px;
   height: auto;
   max-width: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.25));
 }
 
 .top-bar-logo-img {
@@ -337,25 +337,58 @@ img { max-width: 100%; height: auto; }
 
 .login-tagline {
   font-size: .85rem;
-  opacity: .85;
-  margin-bottom: 32px;
+  color: rgba(255, 255, 255, .82);
+  margin-bottom: 28px;
 }
 
 .login-card {
   width: 100%;
-  max-width: 360px;
+  max-width: 380px;
   background: #fff;
-  border-radius: var(--radius-xl);
-  padding: 28px 24px;
+  border-radius: 16px;
+  padding: 28px 26px;
   color: var(--on-surface);
-  box-shadow: var(--shadow-3);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .14), 0 18px 40px rgba(0, 0, 0, .22);
 }
 
-.login-card h2 {
-  font-size: 1.2rem;
-  font-weight: 700;
-  margin-bottom: 20px;
-  text-align: center;
+/* Label permanen: konteks tidak hilang begitu user mengetik. */
+.login-card .form-label {
+  font-size: .8rem;
+  margin-bottom: 6px;
+}
+
+/* Satu set ikon garis (bukan emoji), satu ukuran, satu warna teks. */
+.login-card .form-input-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  left: 15px;
+  font-size: 0;
+  color: #6f6a76;
+}
+
+.login-card .form-input-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.login-card .form-input::placeholder {
+  color: #9b96a1;
+}
+
+.login-card .btn-primary {
+  box-shadow: none;
+}
+
+.login-card .form-input-icon-wrap .form-input {
+  padding-left: 44px;
 }
 
 /* ── Form Elements ─────────────────────────────────────────── */
@@ -1592,32 +1625,31 @@ netlify-drawer {
   <div class="login-tagline">Sistem Manajemen Stok Harian</div>
 
   <div class="login-card">
-    <h2 style="margin-bottom: 16px;">Masuk</h2>
     <form onsubmit="App.handleLogin(event); return false;">
       <!-- Input Nama Karyawan -->
-      <div class="form-group" style="margin-bottom: 12px;">
+      <div class="form-group" style="margin-bottom: 14px;">
+        <label class="form-label" for="loginUser">Username</label>
         <div class="form-input-icon-wrap">
-          <span class="form-input-icon">👤</span>
+          <span class="form-input-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span>
           <input type="text" id="loginUser" class="form-input"
-                 placeholder="Masukan Username"
-                 autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" required>
+                 autocomplete="username" autocorrect="off" autocapitalize="off" spellcheck="false" required>
         </div>
       </div>
 
       <!-- Input PIN -->
-      <div class="form-group" style="margin-bottom: 16px;">
+      <div class="form-group" style="margin-bottom: 18px;">
+        <label class="form-label" for="loginPin">PIN</label>
         <div class="form-input-icon-wrap">
-          <span class="form-input-icon">🔑</span>
+          <span class="form-input-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
           <input type="password" id="loginPin" class="form-input"
-                 placeholder="Masukan PIN"
                  inputmode="numeric" autocomplete="current-password" required>
         </div>
       </div>
 
       <!-- Pesan Error Langsung di Layar (Jika ada kesalahan) -->
-      <div id="loginErrorMessage" style="display:none; color:#c62828; background:#ffebee; border:1px solid #ef9a9a; padding:10px 14px; border-radius:8px; margin-bottom:12px; font-size:0.86rem; font-weight:600; text-align:center;"></div>
+      <div id="loginErrorMessage" style="display:none; color:#8a1c1c; background:#fbeeee; border:1px solid #f0d2d2; padding:10px 14px; border-radius:10px; margin-bottom:12px; font-size:.85rem; font-weight:600; text-align:center;"></div>
 
-      <button type="submit" class="btn btn-primary btn-block" style="padding: 12px; font-weight: 700; font-size: 1rem;">
+      <button type="submit" class="btn btn-primary btn-block" style="padding: 12px; font-weight: 600; font-size: .95rem;">
         Masuk
       </button>
     </form>
