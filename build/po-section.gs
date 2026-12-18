@@ -167,13 +167,13 @@ function _poReadEvents_(ss, wanted) {
 const PO_META_TTL = 600;
 
 function _poMetaInvalidate_() {
-  try { CacheService.getScriptCache().remove("g2_po_meta_v1"); } catch (e) {}
+  try { CacheService.getScriptCache().remove("g2_po_meta_v2"); } catch (e) {}
 }
 
 function _poReadMeta_(ss) {
   try {
     const c = CacheService.getScriptCache();
-    const hit = c.get("g2_po_meta_v1");
+    const hit = c.get("g2_po_meta_v2");
     if (hit) {
       const out = JSON.parse(hit);
       if (out && out.suppliers && out.settings) return out;
@@ -181,7 +181,7 @@ function _poReadMeta_(ss) {
   } catch (e) {}
 
   const out = { suppliers: _poReadSuppliers_(ss), settings: _poReadSettings_(ss) };
-  try { CacheService.getScriptCache().put("g2_po_meta_v1", JSON.stringify(out), PO_META_TTL); } catch (e) {}
+  try { CacheService.getScriptCache().put("g2_po_meta_v2", JSON.stringify(out), PO_META_TTL); } catch (e) {}
   return out;
 }
 
