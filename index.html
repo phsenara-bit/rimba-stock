@@ -17480,6 +17480,8 @@ if (typeof document !== "undefined") {
     approveRows: [],
     sendPO: null,
     sendGroups: [],
+    sendAllMode: false,            // true = dialog "Kirim semua ke supplier"
+    sendAllGroups: [],
     sendChoices: {},               // baris PO → supplier yang dipilih admin
     supChecked: {},                // checklist barang saat tambah supplier
     receiveGroups: [],
@@ -17840,7 +17842,8 @@ if (typeof document !== "undefined") {
         '<div style="font-weight:600;font-size:1.05rem;">Purchase Order</div>' +
         '<div style="font-size:.75rem;color:var(--on-surface-variant);">Permintaan barang ke supplier</div>' +
       '</div>' +
-      '<button type="button" class="btn btn-primary" style="width:100%;padding:15px;font-size:.95rem;font-weight:800;margin-bottom:14px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;" onclick="PO.openCreate()">Buat PO baru</button>' +
+      '<button type="button" class="btn btn-primary" style="width:100%;padding:15px;font-size:.95rem;font-weight:800;margin-bottom:10px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;" onclick="PO.openCreate()">Buat PO baru</button>' +
+      (isAdmin() ? '<button type="button" class="btn btn-outline" style="width:100%;padding:12px;font-size:.86rem;font-weight:700;margin-bottom:14px;border-radius:14px;" onclick="PO.openSendAll()">Kirim semua ke supplier</button>' : '') +
       (isAdmin() ? adminFilterBar() : '') +
       '<div id="poList"><div style="text-align:center;padding:24px;color:var(--on-surface-variant);font-size:.82rem;">Memuat PO…</div></div>' +
       (isAdmin() ? '<div style="margin-top:16px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
@@ -18455,8 +18458,149 @@ if (typeof document !== "undefined") {
     var p = findPO(poId);
     if (!p) return;
     S.sendPO = p;
+    S.sendAllMode = false;
     S.sendChoices = {};
     renderSend();
+  }
+
+  /* ── kirim semua (gabung lintas PO, satu WA per supplier) ─────────── */
+
+  /** Semua baris APPROVED dari seluruh PO, membawa poId asalnya. */
+  function allApprovedLines() {
+    var out = [];
+    S.pos.forEach(function (p) {
+      (p.lines || []).forEach(function (l) {
+        if (l.status === "APPROVED") out.push({ line: l, poId: p.poId });
+      });
+    });
+    return out;
+  }
+
+  function openSendAll() {
+    if (!isAdmin()) return;
+    var all = allApprovedLines();
+    if (!all.length) { toast("Tidak ada barang yang siap dikirim (status Disetujui).", "info"); return; }
+    S.sendPO = null;
+    S.sendAllMode = true;
+    S.sendChoices = {};
+    renderSendAll();
+  }
+
+  function buildAllGroups() {
+    var groups = [], idx = {};
+    function add(key, supplier, wa) {
+      if (idx[key] === undefined) {
+        idx[key] = groups.length;
+        groups.push({ key: key, supplier: supplier || "", wa: wa || "", rows: [], items: [], poIds: [] });
+      }
+      return groups[idx[key]];
+    }
+    allApprovedLines().forEach(function (x) {
+      var l = x.line;
+      var cands = suppliersFor(l.item);
+      var sup = String(l.supplier || "").trim();
+      if (!sup) {
+        var pick = S.sendChoices[l.row];
+        if (pick) sup = pick;
+        else if (cands.length === 1) sup = cands[0].supplier;
+      }
+      var wa = String(l.wa || "").trim();
+      if (!wa && sup) {
+        for (var i = 0; i < S.suppliers.length; i++) {
+          var s = S.suppliers[i];
+          if (String(s.supplier || "").trim().toLowerCase() === sup.toLowerCase() && s.wa) { wa = s.wa; break; }
+        }
+      }
+      var key = sup ? sup.toLowerCase() : (cands.length > 1 ? "__choose__" : "__none__");
+      var g = add(key, sup, wa);
+      g.rows.push(l.row);
+      g.items.push(l);
+      if (g.poIds.indexOf(x.poId) === -1) g.poIds.push(x.poId);
+    });
+    return groups;
+  }
+
+  function renderSendAll() {
+    S.sendAllGroups = buildAllGroups();
+    var body = S.sendAllGroups.length
+      ? S.sendAllGroups.map(function (g, i) { return sendAllCard(g, i); }).join("")
+      : '<div style="font-size:.8rem;">Tidak ada barang APPROVED.</div>';
+    dialog(
+      '<div class="dialog-handle"></div>' +
+      '<div class="dialog-title">Kirim Semua ke Supplier</div>' +
+      '<div class="dialog-body" style="display:flex;flex-direction:column;gap:12px;">' +
+        '<div style="font-size:.74rem;color:var(--on-surface-variant);line-height:1.45;">' +
+          'Satu pesan per supplier, menggabungkan semua barang dari PO yang sudah disetujui.' +
+        '</div>' + body + '</div>' +
+      '<div class="dialog-actions">' +
+        '<button class="btn btn-outline" onclick="PO.closeDialog()">Tutup</button>' +
+      '</div>'
+    );
+  }
+
+  function sendAllCard(g, i) {
+    if (g.key === "__choose__") {
+      return '<div style="border:1px solid #f59e0b;border-radius:12px;padding:10px;">' +
+        '<div style="font-size:.74rem;font-weight:800;margin-bottom:2px;">Pilih supplier</div>' +
+        '<div style="font-size:.68rem;color:var(--on-surface-variant);margin-bottom:8px;">Barang di bawah punya lebih dari satu supplier. Pilih yang mau dikirim.</div>' +
+        g.items.map(function (l) {
+          var cands = suppliersFor(l.item);
+          return '<div style="margin-bottom:10px;">' +
+            '<div style="font-size:.8rem;font-weight:600;">' + esc(l.item) + '</div>' +
+            '<div style="font-size:.7rem;color:var(--on-surface-variant);margin-bottom:4px;">' + fmtQty(l.qtyApproved || l.qty) + ' ' + esc(l.unit) + '</div>' +
+            '<select class="form-input" style="font-size:.78rem;" onchange="PO.setLineSupplier(' + l.row + ', this.value)">' +
+              '<option value="">— pilih supplier —</option>' +
+              cands.map(function (c) {
+                return '<option value="' + esc(c.supplier) + '"' + (S.sendChoices[l.row] === c.supplier ? ' selected' : '') + '>' +
+                  esc(c.supplier) + (c.wa ? ' · ' + esc(c.wa) : ' · tanpa no WA') + '</option>';
+              }).join("") +
+            '</select>' +
+          '</div>';
+        }).join("") +
+      '</div>';
+    }
+    var msg = buildMessage({ requestedDate: todayIso() }, g);
+    var wa = g.wa || "";
+    var link = waDigits(wa) ? "https://wa.me/" + waDigits(wa) + "?text=" + encodeURIComponent(msg) : "";
+    var names = supplierNames();
+    return '<div style="border:1px solid var(--outline-variant);border-radius:12px;padding:10px;">' +
+      '<div style="font-size:.74rem;font-weight:800;margin-bottom:4px;">' + (g.supplier ? esc(g.supplier) : "Supplier belum diset") + '</div>' +
+      (g.supplier ? '' :
+        '<select id="poSup_' + i + '" class="form-input" style="font-size:.78rem;margin-bottom:6px;" onchange="PO.setGroupSupplier(' + i + ', this.value)">' +
+          '<option value="">— pilih supplier —</option>' +
+          names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join("") +
+        '</select>') +
+      '<input id="poWa_' + i + '" class="form-input" style="font-size:.78rem;margin-bottom:6px;" placeholder="No WA supplier (62…)" value="' + esc(wa) + '" oninput="PO.setGroupWa(' + i + ', this.value)">' +
+      '<div style="font-size:.76rem;line-height:1.5;margin-bottom:8px;">' +
+        g.items.map(function (l) {
+          return '<div style="display:flex;justify-content:space-between;gap:8px;"><span>' + esc(l.item) + '</span><strong>' + fmtQty(l.qtyApproved || l.qty) + ' ' + esc(l.unit) + '</strong></div>';
+        }).join("") +
+      '</div>' +
+      '<div style="font-size:.68rem;color:var(--on-surface-variant);margin-bottom:6px;">' + g.poIds.length + ' PO: ' + esc(g.poIds.join(", ")) + '</div>' +
+      '<pre style="white-space:pre-wrap;font-family:inherit;font-size:.72rem;background:var(--surface-variant,#eef2f6);border-radius:8px;padding:8px;margin:0 0 8px 0;">' + esc(msg) + '</pre>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+        '<a id="poWaLink_' + i + '" class="btn" href="' + (link || "#") + '" target="_blank" rel="noopener" style="text-decoration:none;background:#16a34a;color:#fff;' + (link ? '' : 'display:none;') + '">Buka WA</a>' +
+        '<span id="poWaHint_' + i + '" style="font-size:.7rem;color:#b91c1c;' + (link ? 'display:none;' : '') + '">Isi no WA dulu</span>' +
+        '<button type="button" class="btn" style="background:#2563eb;color:#fff;" onclick="PO.markSentAll(' + i + ')">Tandai Terkirim</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function markSentAll(i) {
+    var g = S.sendAllGroups[i];
+    if (!g) return;
+    if (!g.supplier) { toast("Pilih supplier dulu.", "warning"); return; }
+    api("posentbatch", {
+      groups: [{ supplier: g.supplier, wa: g.wa || "", rows: g.rows }]
+    }).then(function (res) {
+      if (!res || !res.success) { toast((res && res.message) || "Gagal menandai terkirim.", "error"); return; }
+      toast(res.message, "success");
+      invalidateCache();
+      closeDialog();
+      S.filter = "APPROVED";
+      renderPage();
+      refreshBadge(true);
+    });
   }
 
   /** Render ulang dialog kirim. Dipanggil lagi setiap admin memilih supplier. */
@@ -18528,21 +18672,22 @@ if (typeof document !== "undefined") {
   /** Admin memilih supplier untuk satu baris barang (yang punya >1 supplier). */
   function setLineSupplier(row, val) {
     S.sendChoices[row] = val;
-    renderSend();
+    if (S.sendAllMode) renderSendAll(); else renderSend();
   }
 
   function setGroupSupplier(i, val) {
-    var g = S.sendGroups[i];
+    var g = (S.sendAllMode ? S.sendAllGroups : S.sendGroups)[i];
     if (!g) return;
     (g.rows || []).forEach(function (row) { S.sendChoices[row] = val; });
-    renderSend();
+    if (S.sendAllMode) renderSendAll(); else renderSend();
   }
 
   function setGroupWa(i, val) {
-    var g = S.sendGroups[i];
+    var all = S.sendAllMode;
+    var g = (all ? S.sendAllGroups : S.sendGroups)[i];
     if (!g) return;
     g.wa = val;
-    var p = S.sendPO;
+    var p = all ? { requestedDate: todayIso() } : S.sendPO;
     if (!p) return;
     var link = document.getElementById("poWaLink_" + i);
     var hint = document.getElementById("poWaHint_" + i);
@@ -18965,6 +19110,8 @@ if (typeof document !== "undefined") {
     openApprove: openApprove,
     submitApprove: submitApprove,
     openSend: openSend,
+    openSendAll: openSendAll,
+    markSentAll: markSentAll,
     setGroupSupplier: setGroupSupplier,
     setLineSupplier: setLineSupplier,
     setGroupWa: setGroupWa,

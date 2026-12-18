@@ -62,7 +62,7 @@ function boot(opts) {
           success: true, pos: [], suppliers: o.suppliers || [], settings: {},
           // listpo sekarang membawa counts — frontend tidak lagi nembak pocount
           counts: { pending: 3, approved: 1, sent: 0 },
-          ...(o.withPO ? { pos: [o.po || PO_FULL] } : {})
+          ...(o.pos ? { pos: o.pos } : (o.withPO ? { pos: [o.po || PO_FULL] } : {})),
         };
         if (body.action === "createpo") payload = { success: true, poId: "PO-20261212-09", message: "PO-20261212-09 dibuat (1 barang)." };
         return { ok: true, status: 200, json: async () => payload, text: async () => "" };
@@ -495,6 +495,44 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       return !!a && decodeURIComponent(a.href).indexOf("Keju (Kitchen)") === -1 && decodeURIComponent(a.href).indexOf("- Keju — ")!==-1;
     })());
     ok("nama asli di daftar barang layar tetap utuh", ((window.document.querySelector("#poDialog .dialog-body")||{}).textContent||"").indexOf("Keju (Kitchen)") !== -1);
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
+  // ── 12. Kirim semua ke supplier: 2 PO, 1 supplier → 1 pesan ────────
+  console.log("\n=== 12. Kirim semua (gabung lintas PO, satu WA per supplier) ===");
+  {
+    const poA = {
+      poId: "PO-20261218-01", date: "2026-12-18", division: "KITCHEN", requester: "Dedi",
+      requestedDate: "2026-12-19", notes: "", status: "APPROVED",
+      lines: [{ row: 2, item: "Cabai Rawit", qty: 2, qtyApproved: 2, unit: "kg", status: "APPROVED", supplier: "Pasar BSD", wa: "628111" }],
+      events: []
+    };
+    const poB = {
+      poId: "PO-20261218-02", date: "2026-12-18", division: "KITCHEN", requester: "Dedi",
+      requestedDate: "2026-12-19", notes: "", status: "APPROVED",
+      lines: [{ row: 3, item: "Bawang Merah", qty: 3, qtyApproved: 3, unit: "kg", status: "APPROVED", supplier: "Pasar BSD", wa: "628111" }],
+      events: []
+    };
+    const supps = [{ item: "Cabai Rawit", supplier: "Pasar BSD", wa: "628111" }];
+    const { window, errors, calls } = boot({ pos: [poA, poB], suppliers: supps });
+    window.PO.renderPage();
+    await wait(150);
+    ok("admin lihat tombol 'Kirim semua ke supplier'", (window.document.getElementById("poContent").textContent || "").indexOf("Kirim semua ke supplier") !== -1);
+    window.PO.openSendAll();
+    await wait(120);
+    const dlg = window.document.querySelector("#poDialog");
+    const txt = (dlg && dlg.textContent) || "";
+    ok("dialog 'Kirim Semua ke Supplier' terbuka", /Kirim Semua ke Supplier/.test(txt), txt.slice(0, 120));
+    ok("hanya SATU kartu supplier untuk dua PO", (txt.match(/Pasar BSD/g) || []).length >= 1 && (txt.match(/Buka WA/g) || []).length === 1, txt.slice(0, 200));
+    const pre = dlg.querySelector("pre");
+    const msg = (pre && pre.textContent) || "";
+    ok("satu pesan memuat barang dari KEDUA PO", /Cabai Rawit/.test(msg) && /Bawang Merah/.test(msg), msg);
+    ok("pesan memakai tanggal kirim hari ini", /Dikirim: \d{1,2} \w{3} \d{4}/.test(msg), msg);
+    ok("kartu menyebut 2 PO", /2 PO: PO-20261218-01, PO-20261218-02/.test(txt), txt.slice(0, 300));
+    window.PO.markSentAll(0);
+    await wait(150);
+    ok("Tandai Terkirim memakai posentbatch", calls.indexOf("posentbatch") !== -1, calls);
+    ok("tidak memanggil posent per-PO", calls.indexOf("posent") === -1, calls);
     ok("tidak ada error konsol", errors.length === 0, errors);
   }
 

@@ -692,7 +692,8 @@ function doPost(e) {
   if (action === "createpo" || action === "listpo" || action === "pocount" ||
       action === "poapprove" || action === "pocancel" || action === "posent" ||
       action === "poreceive" || action === "posavetemplate" ||
-      action === "posupplieradd" || action === "posupplierdel") {
+      action === "posupplieradd" || action === "posupplierdel" ||
+      action === "posentbatch") {
     return createJsonResponse(handlePOAction_(action, body, user));
   }
 

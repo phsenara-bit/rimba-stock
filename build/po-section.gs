@@ -686,6 +686,61 @@ function _poDelSupplier_(ss, body, user) {
   return { success: true, message: "Dihapus " + removed + " baris supplier." };
 }
 
+
+/**
+ * Kirim gabungan: menandai baris APPROVED dari BEBERAPA PO sekaligus sebagai
+ * SENT (satu pesan WA per supplier, lihat "Kirim semua ke supplier").
+ * body.groups = [{ supplier, wa, rows: [nomor baris sheet] }]
+ * Berbeda dari _poSent_ yang hanya menerima baris milik satu PO.
+ */
+function _poSentBatch_(ss, body, user) {
+  const sh = _poSheet_(ss);
+  const groups = Array.isArray(body.groups) ? body.groups : [];
+  const last = sh.getLastRow();
+  if (last < 2) return { success: false, message: "Belum ada data PO." };
+  const vals = sh.getRange(2, 1, last - 1, PO_HEADERS.length).getValues();
+  const now = Utilities.formatDate(new Date(), "Asia/Jakarta", "yyyy-MM-dd HH:mm:ss");
+  let updated = 0;
+  const byPo = {};   // poId → { suppliers: {}, n }
+
+  groups.forEach(function (g) {
+    const supplier = String(g.supplier || "").trim();
+    const wa = _poWaNorm_(g.wa);
+    const rows = Array.isArray(g.rows) ? g.rows : [];
+    if (!supplier) return;
+    rows.forEach(function (rn) {
+      const idx = Number(rn) - 2;
+      if (idx < 0 || idx >= vals.length) return;
+      if (String(vals[idx][8]) !== "APPROVED") return;
+      sh.getRange(Number(rn), 10).setValue(supplier);
+      sh.getRange(Number(rn), 11).setValue(wa);
+      sh.getRange(Number(rn), 9).setValue("SENT");
+      sh.getRange(Number(rn), 14).setValue(now);
+      _poUpsertSupplier_(ss, String(vals[idx][4] || ""), supplier, wa);
+      updated++;
+      const poId = String(vals[idx][0] || "");
+      if (!byPo[poId]) byPo[poId] = { suppliers: {}, n: 0 };
+      byPo[poId].suppliers[supplier] = 1;
+      byPo[poId].n++;
+    });
+  });
+
+  if (!updated) return { success: false, message: "Tidak ada baris APPROVED yang dikirim." };
+  const poIds = Object.keys(byPo);
+  poIds.forEach(function (poId) {
+    const names = Object.keys(byPo[poId].suppliers).join(", ");
+    _poEvent_(ss, poId, "SENT", user,
+      "Dikirim ke " + names + " (gabungan " + byPo[poId].n + " barang)");
+  });
+  _poBumpVer_();
+  return {
+    success: true,
+    message: updated + " barang dari " + poIds.length + " PO ditandai terkirim.",
+    rows: updated,
+    pos: poIds.length
+  };
+}
+
 function _poSent_(ss, body, user) {
   const sh = _poSheet_(ss);
   const poId = String(body.poId || "");
@@ -898,6 +953,7 @@ function handlePOAction_(action, body, user) {
     if (action === "poapprove") return _poApprove_(ss, body, user);
     if (action === "pocancel") return _poCancel_(ss, body, user);
     if (action === "posent") return _poSent_(ss, body, user);
+    if (action === "posentbatch") return _poSentBatch_(ss, body, user);
     if (action === "poreceive") return _poReceive_(ss, body, user);
     if (action === "posavetemplate") return _poSaveTemplate_(ss, body);
     if (action === "posupplieradd") return _poAddSupplier_(ss, body, user);

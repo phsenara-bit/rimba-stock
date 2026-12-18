@@ -308,4 +308,42 @@ const wantedOnly = { "PO-TIDAK-ADA": true };
 const evFiltered = _poReadEvents_(ss, wantedOnly);
 assert(Object.keys(evFiltered).length === 0, "riwayat difilter ke PO yang diminta saja");
 
+// ── Kirim gabungan lintas PO (posentbatch) ──────────────────────────
+{
+  // dua PO berbeda, dua-duanya APPROVED, barangnya ke supplier yang sama
+  const c1 = _poCreate_(ss, { items: [{ name: "antibiotik uji", qty: 1, unit: "kg", division: "KITCHEN" }] }, staff);
+  const c2 = _poCreate_(ss, { items: [{ name: "sabun uji", qty: 2, unit: "pcs", division: "KITCHEN" }] }, staff);
+  const sid = c1.poId;
+  const sid2 = c2.poId;
+  const listNow = _poList_(ss, {}, admin);
+  const pA = listNow.pos.find(x => x.poId === sid);
+  const pB = listNow.pos.find(x => x.poId === sid2);
+  const rowA = pA.lines[0].row;
+  const rowB = pB.lines[0].row;
+  // setujui keduanya
+  _poApprove_(ss, { poId: sid, lines: [{ row: rowA, qtyApproved: 1 }], requestedDate: todayIso() }, admin);
+  _poApprove_(ss, { poId: sid2, lines: [{ row: rowB, qtyApproved: 2 }], requestedDate: todayIso() }, admin);
+  // kirim gabungan
+  const batch = _poSentBatch_(ss, { groups: [{ supplier: "SUPPLIER GABUNGAN", wa: "08123456789", rows: [rowA, rowB] }] }, admin);
+  assert(batch.success, "posentbatch sukses: " + batch.message);
+  assert(batch.rows === 2, "dua baris ditandai terkirim (dapat " + batch.rows + ")");
+  assert(batch.pos === 2, "dua PO tercatat (dapat " + batch.pos + ")");
+  const after = _poList_(ss, {}, admin);
+  const qa = after.pos.find(x => x.poId === sid);
+  const qb = after.pos.find(x => x.poId === sid2);
+  assert(qa.lines[0].status === "SENT" && qb.lines[0].status === "SENT", "kedua PO jadi SENT");
+  assert(qa.lines[0].supplier === "SUPPLIER GABUNGAN" && qb.lines[0].supplier === "SUPPLIER GABUNGAN", "supplier sama tercatat di dua PO");
+  // kejadian SENT tercatat di riwayat masing-masing PO
+  const evAll = _poReadEvents_(ss, { [sid]: true, [sid2]: true });
+  const evA = (evAll[sid] || []).some(e => e.status === "SENT");
+  const evB = (evAll[sid2] || []).some(e => e.status === "SENT");
+  assert(evA && evB, "riwayat SENT tercatat di kedua PO");
+  // baris yang statusnya bukan APPROVED ditolak (tidak ikut terkirim)
+  const reject = _poSentBatch_(ss, { groups: [{ supplier: "X", wa: "", rows: [rowA, rowB] }] }, admin);
+  assert(!reject.success, "baris yang sudah SENT ditolak saat dikirim ulang");
+  // supplier tetap harus diisi
+  const noSup = _poSentBatch_(ss, { groups: [{ supplier: "", wa: "", rows: [rowA] }] }, admin);
+  assert(!noSup.success, "tanpa supplier ditolak");
+}
+
 console.log(process.exitCode ? "\nADA YANG GAGAL" : "\nSEMUA TES PO LULUS");
