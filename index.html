@@ -17570,6 +17570,11 @@ if (typeof document !== "undefined") {
       "#poDialog .po-sheet{display:flex;flex-direction:column;max-height:100%;padding:12px 16px calc(16px + env(safe-area-inset-bottom));}",
       "#poDialog .po-head{flex:0 0 auto;}",
       "#poDialog .po-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:10px;}",
+      /* Form kelola supplier: anak-anak .po-body ikut menyusut kalau dibiarkan
+         (flex-shrink bawaan 1) sehingga daftar barang tinggal ~2px. Kunci
+         ukurannya, biar .po-body yang menggulir. */
+      "#poDialog .sup-form{flex:0 0 auto;display:flex;flex-direction:column;gap:10px;}",
+      "#poDialog .sup-form > *{flex:0 0 auto;}",
       "#poDialog .po-search{position:sticky;top:0;z-index:2;background:var(--surface);padding-bottom:6px;}",
       "#poDialog .po-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--outline-variant);}",
       "#poDialog .po-itemname{font-size:.82rem;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}",
@@ -18768,7 +18773,7 @@ if (typeof document !== "undefined") {
         '<div class="dialog-handle"></div>' +
         '<div class="dialog-title">Kelola Supplier</div>' +
       '</div>' +
-      '<div class="po-body">' +
+      '<div class="po-body"><div class="sup-form">' +
         '<label style="font-size:.74rem;font-weight:700;">Nama supplier</label>' +
         '<input id="supName" class="form-input" placeholder="cth: MUNADI" maxlength="80" autocomplete="off">' +
         '<label style="font-size:.74rem;font-weight:700;margin-top:8px;">No WA</label>' +
@@ -18781,7 +18786,7 @@ if (typeof document !== "undefined") {
           '<div style="font-size:.74rem;font-weight:700;margin-bottom:6px;">Supplier terdaftar</div>' +
           '<div id="supExisting"></div>' +
         '</div>' +
-      '</div>' +
+      '</div></div>' +
       '<div class="dialog-actions"><button class="btn btn-outline" onclick="PO.closeDialog()">Tutup</button></div>',
       { fill: true }
     );

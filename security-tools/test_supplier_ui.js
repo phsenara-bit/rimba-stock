@@ -52,6 +52,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   ok("dialog kelola supplier: field No WA", /No WA/.test(dt));
   ok("dialog kelola supplier: checklist barang", /Barang yang dipasok/.test(dt));
   ok("supplier terdaftar tampil (MUNADI)", dt.indexOf("MUNADI")!==-1, dt.slice(0,200));
+  // Regresi: daftar barang pernah menyusut jadi ~2px karena flex-shrink di .po-body.
+  const form = w.document.querySelector("#poDialog .sup-form");
+  ok("isi dialog dibungkus .sup-form (tidak menyusut)", !!form);
+  ok("daftar barang ada di dalam .sup-form", !!form && !!form.querySelector("#supItemList"));
+  const css = (w.document.getElementById("poStyles") || {}).textContent || "";
+  ok("CSS mengunci .sup-form (flex:0 0 auto)", /\.sup-form\{flex:0 0 auto/.test(css), css.slice(0, 120));
+  ok("CSS mengunci anak .sup-form", /\.sup-form > \*\{flex:0 0 auto;?\}/.test(css));
   ok("supplier RAGIL juga tampil", dt.indexOf("RAGIL")!==-1);
   ok("tanpa error konsol (admin)", errors.length===0, errors);
 
