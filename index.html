@@ -18586,10 +18586,47 @@ if (typeof document !== "undefined") {
     '</div>';
   }
 
+  /** Tandai terkirim untuk gabungan banyak PO: konfirmasi dulu, karena
+   *  status SENT tidak bisa dibatalkan dan menyentuh lebih dari satu PO. */
   function markSentAll(i) {
     var g = S.sendAllGroups[i];
     if (!g) return;
     if (!g.supplier) { toast("Pilih supplier dulu.", "warning"); return; }
+    var overlay = document.getElementById("confirmDialog");
+    if (!overlay) { doSendAll(i); return; }
+    var summaryEl = document.getElementById("confirmSummary");
+    if (summaryEl) {
+      summaryEl.innerHTML =
+        '<div class="dialog-summary-row"><span>Supplier:</span><strong>' + esc(g.supplier) + '</strong></div>' +
+        '<div class="dialog-summary-row"><span>Barang:</span><strong>' + g.items.length + ' barang</strong></div>' +
+        '<div class="dialog-summary-row"><span>PO:</span><strong>' + esc((g.poIds || []).join(", ")) + '</strong></div>' +
+        '<div class="dialog-summary-row"><span>Efek:</span><span>Semua barang di PO tersebut ditandai Dikirim. Tidak bisa dibatalkan.</span></div>';
+    }
+    var titleEl = document.getElementById("confirmDialogTitle");
+    if (titleEl) titleEl.textContent = "Tandai Terkirim?";
+    var bodyEl = overlay.querySelector(".dialog-body");
+    if (bodyEl) bodyEl.textContent = "Pastikan pesan WA sudah terkirim ke supplier sebelum menandai.";
+    var yesBtn = document.getElementById("btnConfirmYes");
+    if (yesBtn) { yesBtn.textContent = "Ya, Tandai Terkirim"; yesBtn.style.background = "var(--primary)"; }
+    var noBtn = document.getElementById("btnConfirmNo");
+    if (noBtn) noBtn.textContent = "Batal";
+
+    overlay.style.zIndex = "300";
+    overlay.classList.add("show");
+    if (yesBtn) yesBtn.onclick = function () {
+      overlay.classList.remove("show");
+      overlay.style.zIndex = "";
+      doSendAll(i);
+    };
+    if (noBtn) noBtn.onclick = function () {
+      overlay.classList.remove("show");
+      overlay.style.zIndex = "";
+    };
+  }
+
+  function doSendAll(i) {
+    var g = S.sendAllGroups[i];
+    if (!g) return;
     api("posentbatch", {
       groups: [{ supplier: g.supplier, wa: g.wa || "", rows: g.rows }]
     }).then(function (res) {
