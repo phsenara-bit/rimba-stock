@@ -18823,6 +18823,7 @@ if (typeof document !== "undefined") {
 
   function filterSupItems(q) { renderSupItemList(q); }
 
+  /** Tombol "Simpan supplier": validasi dulu, lalu tampilkan PRATINJAU. */
   function saveSupplier() {
     var nameEl = document.getElementById("supName");
     var waEl = document.getElementById("supWa");
@@ -18832,7 +18833,58 @@ if (typeof document !== "undefined") {
     if (S.supChecked) { for (var k in S.supChecked) items.push(S.supChecked[k]); }
     if (!supplier) { toast("Nama supplier wajib diisi.", "warning"); return; }
     if (!items.length) { toast("Centang minimal satu barang.", "warning"); return; }
-    api("posupplieradd", { supplier: supplier, wa: wa, items: items }).then(function (res) {
+    items.sort(function (a, b) { return a.localeCompare(b); });
+    previewSupplier({ supplier: supplier, wa: wa, items: items });
+  }
+
+  /** Pratinjau sebelum disimpan: nama, no WA, dan daftar barang yang dicentang.
+   *  Tidak ada yang ditulis ke sheet sampai admin menekan "Ya, Simpan". */
+  function previewSupplier(p) {
+    var overlay = document.getElementById("confirmDialog");
+    if (!overlay) { doSaveSupplier(p); return; }      // fallback bila elemen absen
+    var exists = false;
+    for (var i = 0; i < S.suppliers.length; i++) {
+      if (String(S.suppliers[i].supplier || "").trim().toLowerCase() === p.supplier.toLowerCase()) { exists = true; break; }
+    }
+    var shown = p.items.slice(0, 20);
+    var listHtml = shown.map(function (n) { return "• " + esc(n); }).join("<br>") +
+      (p.items.length > shown.length ? "<br><em>… dan " + (p.items.length - shown.length) + " barang lain</em>" : "");
+    var summaryEl = document.getElementById("confirmSummary");
+    if (summaryEl) {
+      summaryEl.innerHTML =
+        '<div class="dialog-summary-row"><span>Supplier:</span><strong>' + esc(p.supplier) + '</strong></div>' +
+        '<div class="dialog-summary-row"><span>No WA:</span><strong>' + (p.wa ? esc(waDigits(p.wa) || p.wa) : "—") + '</strong></div>' +
+        '<div class="dialog-summary-row"><span>Barang:</span><strong>' + p.items.length + ' barang</strong></div>' +
+        '<div class="dialog-summary-row" style="display:block;"><div style="font-size:.74rem;color:var(--on-surface-variant);margin-bottom:4px;">Daftar barang:</div>' +
+          '<div style="font-size:.78rem;line-height:1.55;">' + (listHtml || "—") + '</div></div>' +
+        '<div class="dialog-summary-row"><span>Catatan:</span><span>' +
+          (exists ? "Supplier ini sudah ada — barang di atas akan ditambahkan ke daftarnya." : "Supplier baru akan ditambahkan.") +
+        '</span></div>';
+    }
+    var titleEl = document.getElementById("confirmDialogTitle");
+    if (titleEl) titleEl.textContent = "Simpan Supplier Ini?";
+    var bodyEl = overlay.querySelector(".dialog-body");
+    if (bodyEl) bodyEl.textContent = "Periksa kembali sebelum disimpan:";
+    var yesBtn = document.getElementById("btnConfirmYes");
+    if (yesBtn) { yesBtn.textContent = "Ya, Simpan"; yesBtn.style.background = "var(--primary)"; }
+    var noBtn = document.getElementById("btnConfirmNo");
+    if (noBtn) noBtn.textContent = "Batal";
+
+    overlay.style.zIndex = "300";       // di atas #poDialog (z-index 100)
+    overlay.classList.add("show");
+    if (yesBtn) yesBtn.onclick = function () {
+      overlay.classList.remove("show");
+      overlay.style.zIndex = "";
+      doSaveSupplier(p);
+    };
+    if (noBtn) noBtn.onclick = function () {
+      overlay.classList.remove("show");
+      overlay.style.zIndex = "";
+    };
+  }
+
+  function doSaveSupplier(p) {
+    api("posupplieradd", { supplier: p.supplier, wa: p.wa, items: p.items }).then(function (res) {
       if (!res || !res.success) { toast((res && res.message) || "Gagal menyimpan supplier.", "error"); return; }
       toast(res.message, "success");
       S.supChecked = {};
