@@ -18428,11 +18428,18 @@ if (typeof document !== "undefined") {
     return groups;
   }
 
+  /** Nama barang untuk pesan WA: buang akhiran "(Kitchen)"/"(Bar)"/"(Pastry)".
+   *  Di sheet nama itu memang ada supaya barang beda divisi tidak tertukar,
+   *  tapi supplier tidak perlu tahu divisinya (request user 18 Des). */
+  function waItemName(name) {
+    return String(name || "").replace(/\s*\((kitchen|bar|pastry|lainnya|admin)\)\s*$/i, "").trim();
+  }
+
   function buildMessage(p, group) {
     var tpl = (S.settings && S.settings.template) ||
       "{items}\n\nDikirim: {tanggal_kirim}\n\nMohon diproses ya, terima kasih.";
     var items = group.items.map(function (l) {
-      return "- " + l.item + " — " + fmtQty(l.qtyApproved || l.qty) + " " + l.unit;
+      return "- " + waItemName(l.item) + " — " + fmtQty(l.qtyApproved || l.qty) + " " + l.unit;
     }).join("\n");
     var tgl = p.requestedDate ? fmtDate(p.requestedDate) : "secepatnya";
     return tpl.replace(/\{items\}/g, items).replace(/\{tanggal_kirim\}/g, tgl);

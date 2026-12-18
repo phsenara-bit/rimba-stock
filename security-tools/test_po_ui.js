@@ -471,6 +471,33 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok("tidak ada error konsol", errors.length === 0, errors);
   }
 
+  // ── 11. Pesan WA: akhiran "(Kitchen)" tidak ikut terkirim ──
+  console.log("\n=== 11. Nama barang di pesan WA tanpa akhiran divisi ===");
+  {
+    const po = {
+      poId: "PO-20261218-01", date: "2026-12-18", division: "KITCHEN", requester: "Dedi",
+      requestedDate: "2026-12-19", notes: "", status: "APPROVED",
+      lines: [{ row: 2, item: "Keju (Kitchen)", qty: 10, qtyApproved: 10, unit: "KG", status: "APPROVED", supplier: "MUNADI", wa: "6285218824087" }],
+      events: []
+    };
+    const supps = [{ item: "Keju (Kitchen)", supplier: "MUNADI", wa: "6285218824087" }];
+    const { window, errors } = boot({ withPO: true, po: po, suppliers: supps });
+    window.PO.renderPage();
+    await wait(150);
+    window.PO.openSend("PO-20261218-01");
+    await wait(120);
+    const pre = window.document.querySelector("#poDialog pre");
+    const msg = (pre && pre.textContent) || "";
+    ok("pesan WA memuat Keju tanpa '(Kitchen)'", /- Keju — 10 KG/.test(msg), msg);
+    ok("tidak ada '(Kitchen)' di pesan WA", msg.indexOf("(Kitchen)") === -1, msg);
+    ok("tautan wa.me ikut bersih", (() => {
+      const a = window.document.getElementById("poWaLink_0");
+      return !!a && decodeURIComponent(a.href).indexOf("Keju (Kitchen)") === -1 && decodeURIComponent(a.href).indexOf("- Keju — ")!==-1;
+    })());
+    ok("nama asli di daftar barang layar tetap utuh", ((window.document.querySelector("#poDialog .dialog-body")||{}).textContent||"").indexOf("Keju (Kitchen)") !== -1);
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
   console.log("\n" + (fail ? "ADA YANG GAGAL" : "SEMUA LULUS") + ": " + pass + " lulus, " + fail + " gagal");
   process.exit(fail ? 1 : 0);
 })();
