@@ -59,7 +59,7 @@ function boot(opts) {
         let payload = { success: true, transactions: [], data: [], items: [], users: [] };
         if (body.action === "pocount") payload = { success: true, pending: 3, approved: 1, sent: 0 };
         if (body.action === "listpo") payload = {
-          success: true, pos: [], suppliers: [], settings: {},
+          success: true, pos: [], suppliers: o.suppliers || [], settings: {},
           // listpo sekarang membawa counts — frontend tidak lagi nembak pocount
           counts: { pending: 3, approved: 1, sent: 0 },
           ...(o.withPO ? { pos: [o.po || PO_FULL] } : {})
@@ -431,6 +431,43 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     // Poll rantai async (api(poreceive).then → syncHistoryInBackground(true)) — jangan asumsi timing.
     for (let t = 0; t < 40 && shbForce === null; t++) await wait(25);
     ok("terima PO memanggil syncHistoryInBackground dengan force=true", shbForce === true, shbForce);
+    ok("tidak ada error konsol", errors.length === 0, errors);
+  }
+
+  // ── 10. Barang dengan >1 supplier: admin pilih di langkah kirim ──
+  console.log("\n=== 10. Pilih supplier untuk barang multi-supplier ===");
+  {
+    const SUPPS = [
+      { item: "Cabai Rawit", supplier: "Pasar BSD", wa: "628111" },
+      { item: "Cabai Rawit", supplier: "Pasar Modern", wa: "628222" },
+    ];
+    const po = {
+      poId: "PO-20261215-01", date: "2026-12-15", division: "KITCHEN", requester: "Chef Rina",
+      requestedDate: "2026-12-16", notes: "", status: "APPROVED",
+      lines: [{ row: 2, item: "Cabai Rawit", qty: 2, qtyApproved: 2, unit: "kg", status: "APPROVED", supplier: "", wa: "" }],
+      events: []
+    };
+    const { window, errors } = boot({ withPO: true, po: po, suppliers: SUPPS });
+    window.PO.renderPage();
+    await wait(150);
+    window.PO.openSend("PO-20261215-01");
+    await wait(100);
+    const dlg = window.document.querySelector("#poDialog");
+    const txt = (dlg && dlg.textContent) || "";
+    ok("muncul kartu 'Pilih supplier'", /Pilih supplier/i.test(txt), txt.slice(0, 160));
+    const sel = dlg.querySelector("select");
+    ok("dropdown supplier berisi 2 pilihan + placeholder", !!sel && sel.options.length === 3, sel && sel.options.length);
+    ok("pilihan memuat Pasar BSD & Pasar Modern",
+      !!sel && /Pasar BSD/.test(sel.textContent) && /Pasar Modern/.test(sel.textContent), sel && sel.textContent);
+    sel.value = "Pasar Modern";
+    sel.dispatchEvent(new window.Event("change"));
+    await wait(80);
+    const dlg2 = window.document.querySelector("#poDialog");
+    const t2 = (dlg2 && dlg2.textContent) || "";
+    ok("setelah dipilih, kartu 'Pilih supplier' hilang", !/Pilih supplier/i.test(t2), t2.slice(0, 160));
+    ok("grup supplier Pasar Modern muncul", /Pasar Modern/.test(t2), t2.slice(0, 160));
+    const waInput = dlg2.querySelector("input[placeholder*='No WA']");
+    ok("no WA terisi otomatis dari pemetaan", !!waInput && waInput.value === "628222", waInput && waInput.value);
     ok("tidak ada error konsol", errors.length === 0, errors);
   }
 

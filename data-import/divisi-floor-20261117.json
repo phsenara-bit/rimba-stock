@@ -1,0 +1,82 @@
+{
+  "_meta": {
+    "sumber": "input user via Telegram, 17 Nov 2026",
+    "status": "STAGING - skema ditinjau: FLOOR direncanakan jadi tab sheet terpisah di kiri, bukan bagian internal",
+    "target": "Rimba Stock - master barang per divisi",
+    "catatan": "Satuan dikonfirmasi user: semua PCS. Nama dikonfirmasi: 'Es Krim Lilin' & 'Kerupuk Tempek' benar. Harga & stok awal masih kosong."
+  },
+  "division": "FLOOR",
+  "division_baru": true,
+  "divisions_di_app_sekarang": [
+    "KITCHEN",
+    "BAR",
+    "PASTRY",
+    "LAINNYA"
+  ],
+  "items": [
+    {
+      "name": "Kerupuk Kaleng",
+      "division": "FLOOR",
+      "unit": "PCS",
+      "price": null,
+      "stock": null,
+      "note": null
+    },
+    {
+      "name": "Kerupuk Kulit Balado",
+      "division": "FLOOR",
+      "unit": "PCS",
+      "price": null,
+      "stock": null,
+      "note": null
+    },
+    {
+      "name": "Kerupuk Kulit Original",
+      "division": "FLOOR",
+      "unit": "PCS",
+      "price": null,
+      "stock": null,
+      "note": null
+    },
+    {
+      "name": "Peyek Kacang",
+      "division": "FLOOR",
+      "unit": "PCS",
+      "price": null,
+      "stock": null,
+      "note": null
+    },
+    {
+      "name": "Peyek Rebon",
+      "division": "FLOOR",
+      "unit": "PCS",
+      "price": null,
+      "stock": null,
+      "note": null
+    },
+    {
+      "name": "Kerupuk Tempek",
+      "division": "FLOOR",
+      "unit": "PCS",
+      "price": null,
+      "stock": null,
+      "note": "nama perlu konfirmasi"
+    },
+    {
+      "name": "Es Krim Lilin",
+      "division": "FLOOR",
+      "unit": "PCS",
+      "price": null,
+      "stock": null,
+      "note": "dari 'es krim liln' - perlu konfirmasi"
+    },
+    {
+      "name": "Es Krim Cup",
+      "division": "FLOOR",
+      "unit": "PCS",
+      "price": null,
+      "stock": null,
+      "note": null
+    }
+  ]
+}

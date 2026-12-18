@@ -712,7 +712,8 @@ function doPost(e) {
   // ── AKSI PURCHASE ORDER (PO) ──
   if (action === "createpo" || action === "listpo" || action === "pocount" ||
       action === "poapprove" || action === "pocancel" || action === "posent" ||
-      action === "poreceive" || action === "posavetemplate") {
+      action === "poreceive" || action === "posavetemplate" ||
+      action === "posupplieradd" || action === "posupplierdel") {
     return createJsonResponse(handlePOAction_(action, body, user));
   }
 
@@ -4527,19 +4528,86 @@ function _poUpsertSupplier_(ss, itemName, supplier, wa) {
   _poMetaInvalidate_();
   const sh = _poSupplierSheet_(ss);
   const last = sh.getLastRow();
-  const key = String(itemName || "").trim().toLowerCase();
+  const itemKey = String(itemName || "").trim().toLowerCase();
+  const supKey = String(supplier || "").trim().toLowerCase();
   const waNorm = _poWaNorm_(wa);
   if (last >= 2) {
     const vals = sh.getRange(2, 1, last - 1, 3).getValues();
     for (let i = 0; i < vals.length; i++) {
-      if (String(vals[i][0] || "").trim().toLowerCase() === key) {
-        sh.getRange(i + 2, 2).setValue(supplier);
+      // Kunci = pasangan (barang, supplier). Satu barang boleh punya beberapa
+      // supplier, jadi jangan menimpa baris supplier lain seperti versi lama.
+      if (String(vals[i][0] || "").trim().toLowerCase() === itemKey &&
+          String(vals[i][1] || "").trim().toLowerCase() === supKey) {
         if (waNorm) sh.getRange(i + 2, 3).setValue(waNorm);
         return;
       }
     }
   }
   sh.appendRow([toTitleCase(itemName), supplier, waNorm || ""]);
+}
+
+/**
+ * Tambah / perbarui supplier beserta daftar barang yang dia pasok.
+ * body: { supplier, wa, items: [nama barang] }. Satu barang boleh punya
+ * beberapa supplier — disimpan sebagai baris per pasangan (barang, supplier).
+ */
+function _poAddSupplier_(ss, body, user) {
+  const supplier = String(body.supplier || "").trim().slice(0, 80);
+  const wa = _poWaNorm_(body.wa);
+  const items = Array.isArray(body.items) ? body.items : [];
+  if (!supplier) return { success: false, message: "Nama supplier wajib diisi." };
+  if (!items.length) return { success: false, message: "Pilih minimal satu barang untuk supplier ini." };
+  let n = 0;
+  items.forEach(function (raw) {
+    const name = String(raw || "").trim();
+    if (!name) return;
+    _poUpsertSupplier_(ss, name, supplier, wa);
+    n++;
+  });
+  _poMetaInvalidate_();
+  _poBumpVer_();
+  return {
+    success: true,
+    message: "Supplier " + supplier + " disimpan (" + n + " barang).",
+    count: n
+  };
+}
+
+/**
+ * Hapus pemetaan supplier. body: { supplier, item? }
+ *   - dengan item → hapus pasangan (barang, supplier) itu saja
+ *   - tanpa item  → hapus semua barang milik supplier tersebut
+ */
+function _poDelSupplier_(ss, body, user) {
+  const supplier = String(body.supplier || "").trim();
+  const item = String(body.item || "").trim();
+  if (!supplier) return { success: false, message: "Nama supplier wajib diisi." };
+  const sh = ss.getSheetByName(SHEET_SUPPLIER_NAME);
+  if (!sh) return { success: false, message: "Tab SUPPLIER belum ada." };
+  const last = sh.getLastRow();
+  if (last < 2) return { success: false, message: "Belum ada data supplier." };
+  const vals = sh.getRange(2, 1, last - 1, 3).getValues();
+  const supKey = supplier.toLowerCase();
+  const itemKey = item.toLowerCase();
+  const kept = [];
+  let removed = 0;
+  vals.forEach(function (r) {
+    const sameSup = String(r[1] || "").trim().toLowerCase() === supKey;
+    const sameItem = !item || String(r[0] || "").trim().toLowerCase() === itemKey;
+    if (sameSup && sameItem) { removed++; return; }
+    kept.push(r);
+  });
+  if (!removed) return { success: false, message: "Pemetaan supplier tidak ditemukan." };
+  sh.getRange(2, 1, vals.length, 3).clearContent();
+  if (kept.length) sh.getRange(2, 1, kept.length, 3).setValues(kept);
+  // Buang baris kosong sisa supaya getLastRow() tidak menghitung baris hampa.
+  const extra = vals.length - kept.length;
+  if (extra > 0) {
+    try { sh.deleteRows(2 + kept.length, extra); } catch (e) { /* biarkan kosong */ }
+  }
+  _poMetaInvalidate_();
+  _poBumpVer_();
+  return { success: true, message: "Dihapus " + removed + " baris supplier." };
 }
 
 function _poSent_(ss, body, user) {
@@ -4756,6 +4824,8 @@ function handlePOAction_(action, body, user) {
     if (action === "posent") return _poSent_(ss, body, user);
     if (action === "poreceive") return _poReceive_(ss, body, user);
     if (action === "posavetemplate") return _poSaveTemplate_(ss, body);
+    if (action === "posupplieradd") return _poAddSupplier_(ss, body, user);
+    if (action === "posupplierdel") return _poDelSupplier_(ss, body, user);
 
     return { success: false, message: "Aksi PO tidak dikenal." };
   } catch (err) {

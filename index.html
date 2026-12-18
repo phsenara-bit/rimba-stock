@@ -17480,6 +17480,8 @@ if (typeof document !== "undefined") {
     approveRows: [],
     sendPO: null,
     sendGroups: [],
+    sendChoices: {},               // baris PO → supplier yang dipilih admin
+    supChecked: {},                // checklist barang saat tambah supplier
     receiveGroups: [],
     counts: { pending: 0, approved: 0, sent: 0 },
     submitting: false,
@@ -17720,6 +17722,22 @@ if (typeof document !== "undefined") {
     return null;
   }
 
+  /** SEMUA supplier untuk satu barang (bisa lebih dari satu), urut nama. */
+  function suppliersFor(item) {
+    var key = String(item || "").trim().toLowerCase();
+    var out = [], seen = {};
+    for (var i = 0; i < S.suppliers.length; i++) {
+      var s = S.suppliers[i];
+      if (String(s.item || "").trim().toLowerCase() !== key) continue;
+      var n = String(s.supplier || "").trim();
+      if (!n || seen[n.toLowerCase()]) continue;
+      seen[n.toLowerCase()] = 1;
+      out.push({ supplier: n, wa: String(s.wa || "").trim() });
+    }
+    out.sort(function (a, b) { return a.supplier.localeCompare(b.supplier); });
+    return out;
+  }
+
   function supplierNames() {
     var seen = {}, out = [];
     S.suppliers.forEach(function (s) {
@@ -17817,11 +17835,12 @@ if (typeof document !== "undefined") {
         '<div style="font-weight:600;font-size:1.05rem;">Purchase Order</div>' +
         '<div style="font-size:.75rem;color:var(--on-surface-variant);">Permintaan barang ke supplier</div>' +
       '</div>' +
-      (isAdmin() ? '' :
-        '<button type="button" class="btn btn-primary" style="width:100%;padding:15px;font-size:.95rem;font-weight:800;margin-bottom:14px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;" onclick="PO.openCreate()">Buat PO baru</button>') +
+      '<button type="button" class="btn btn-primary" style="width:100%;padding:15px;font-size:.95rem;font-weight:800;margin-bottom:14px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;" onclick="PO.openCreate()">Buat PO baru</button>' +
       (isAdmin() ? adminFilterBar() : '') +
       '<div id="poList"><div style="text-align:center;padding:24px;color:var(--on-surface-variant);font-size:.82rem;">Memuat PO…</div></div>' +
-      (isAdmin() ? '<div style="margin-top:16px;text-align:center;"><button type="button" class="btn btn-outline" onclick="PO.openTemplate()">Template pesan WA</button></div>' : '');
+      (isAdmin() ? '<div style="margin-top:16px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
+        '<button type="button" class="btn btn-outline" onclick="PO.openSuppliers()">Kelola Supplier</button>' +
+        '<button type="button" class="btn btn-outline" onclick="PO.openTemplate()">Template pesan WA</button></div>' : '');
 
     // Satu permintaan saja: listpo sudah membawa counts (badge), jadi
     // tidak perlu nembak pocount lagi — request ke Apps Script itu mahal.
@@ -18373,17 +18392,31 @@ if (typeof document !== "undefined") {
   function buildGroups(p) {
     var groups = [];
     var idx = {};
-    p.lines.filter(function (l) { return l.status === "APPROVED"; }).forEach(function (l) {
-      var sup = String(l.supplier || "").trim();
-      var map = sup ? null : supplierFor(l.item);
-      if (!sup && map) sup = String(map.supplier || "").trim();
-      var wa = String(l.wa || (map ? map.wa : "") || "").trim();
-      var key = (sup || "__none__").toLowerCase();
+    function add(key, supplier, wa) {
       if (idx[key] === undefined) {
         idx[key] = groups.length;
-        groups.push({ supplier: sup, wa: wa, rows: [], items: [] });
+        groups.push({ key: key, supplier: supplier || "", wa: wa || "", rows: [], items: [] });
       }
-      var g = groups[idx[key]];
+      return groups[idx[key]];
+    }
+    p.lines.filter(function (l) { return l.status === "APPROVED"; }).forEach(function (l) {
+      var cands = suppliersFor(l.item);
+      var sup = String(l.supplier || "").trim();
+      if (!sup) {
+        var pick = S.sendChoices[l.row];
+        if (pick) sup = pick;
+        else if (cands.length === 1) sup = cands[0].supplier;   // tunggal: otomatis
+        // >1 supplier tanpa pilihan → masuk kartu "Pilih supplier"
+      }
+      var wa = String(l.wa || "").trim();
+      if (!wa && sup) {
+        for (var i = 0; i < S.suppliers.length; i++) {
+          var s = S.suppliers[i];
+          if (String(s.supplier || "").trim().toLowerCase() === sup.toLowerCase() && s.wa) { wa = s.wa; break; }
+        }
+      }
+      var key = sup ? sup.toLowerCase() : (cands.length > 1 ? "__choose__" : "__none__");
+      var g = add(key, sup, wa);
       g.rows.push(l.row);
       g.items.push(l);
     });
@@ -18410,48 +18443,87 @@ if (typeof document !== "undefined") {
     var p = findPO(poId);
     if (!p) return;
     S.sendPO = p;
-    S.sendGroups = buildGroups(p);
-    var names = supplierNames();
+    S.sendChoices = {};
+    renderSend();
+  }
 
+  /** Render ulang dialog kirim. Dipanggil lagi setiap admin memilih supplier. */
+  function renderSend() {
+    var p = S.sendPO;
+    if (!p) return;
+    S.sendGroups = buildGroups(p);
+    var body = S.sendGroups.length
+      ? S.sendGroups.map(function (g, i) { return sendCard(p, g, i); }).join("")
+      : '<div style="font-size:.8rem;">Tidak ada barang APPROVED di PO ini.</div>';
     dialog(
       '<div class="dialog-handle"></div>' +
-      '<div class="dialog-title">Kirim ' + esc(poId) + '</div>' +
-      '<div class="dialog-body" style="display:flex;flex-direction:column;gap:12px;">' +
-        (S.sendGroups.length ? S.sendGroups.map(function (g, i) {
-          var msg = buildMessage(p, g);
-          var wa = g.wa || "";
-          var link = waDigits(wa) ? "https://wa.me/" + waDigits(wa) + "?text=" + encodeURIComponent(msg) : "";
-          return '<div style="border:1px solid var(--outline-variant);border-radius:12px;padding:10px;">' +
-            '<div style="font-size:.74rem;font-weight:800;margin-bottom:6px;">' + (g.supplier ? "🚚 " + esc(g.supplier) : "⚠️ Supplier belum diset") + '</div>' +
-            (g.supplier
-              ? ''
-              : '<select id="poSup_' + i + '" class="form-input" style="font-size:.78rem;margin-bottom:6px;" onchange="PO.setGroupSupplier(' + i + ', this.value)">' +
-                  '<option value="">— pilih supplier —</option>' +
-                  names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join("") +
-                '</select>') +
-            '<input id="poWa_' + i + '" class="form-input" style="font-size:.78rem;margin-bottom:6px;" placeholder="No WA supplier (62…)" value="' + esc(wa) + '" oninput="PO.setGroupWa(' + i + ', this.value)">' +
-            '<div style="font-size:.76rem;line-height:1.5;margin-bottom:8px;">' +
-              g.items.map(function (l) {
-                return '<div style="display:flex;justify-content:space-between;gap:8px;"><span>' + esc(l.item) + '</span><strong>' + fmtQty(l.qtyApproved || l.qty) + ' ' + esc(l.unit) + '</strong></div>';
-              }).join("") +
-            '</div>' +
-            '<pre style="white-space:pre-wrap;font-family:inherit;font-size:.72rem;background:var(--surface-variant,#eef2f6);border-radius:8px;padding:8px;margin:0 0 8px 0;">' + esc(msg) + '</pre>' +
-            '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
-              '<a id="poWaLink_' + i + '" class="btn" href="' + (link || "#") + '" target="_blank" rel="noopener" style="text-decoration:none;background:#16a34a;color:#fff;' + (link ? '' : 'display:none;') + '">💬 Buka WA</a>' +
-              '<span id="poWaHint_' + i + '" style="font-size:.7rem;color:#b91c1c;' + (link ? 'display:none;' : '') + '">Isi no WA dulu</span>' +
-              '<button type="button" class="btn" style="background:#2563eb;color:#fff;" onclick="PO.markSent(' + i + ')">✓ Tandai Terkirim</button>' +
-            '</div>' +
-          '</div>';
-        }).join("") : '<div style="font-size:.8rem;">Tidak ada barang APPROVED di PO ini.</div>') +
-      '</div>' +
+      '<div class="dialog-title">Kirim ' + esc(p.poId) + '</div>' +
+      '<div class="dialog-body" style="display:flex;flex-direction:column;gap:12px;">' + body + '</div>' +
       '<div class="dialog-actions">' +
         '<button class="btn btn-outline" onclick="PO.closeDialog()">Tutup</button>' +
       '</div>'
     );
   }
 
+  function sendCard(p, g, i) {
+    // Barang yang punya >1 supplier: admin wajib memilih dulu.
+    if (g.key === "__choose__") {
+      return '<div style="border:1px solid #f59e0b;border-radius:12px;padding:10px;">' +
+        '<div style="font-size:.74rem;font-weight:800;margin-bottom:2px;">Pilih supplier</div>' +
+        '<div style="font-size:.68rem;color:var(--on-surface-variant);margin-bottom:8px;">Barang di bawah punya lebih dari satu supplier. Pilih yang mau dikirim.</div>' +
+        g.items.map(function (l) {
+          var cands = suppliersFor(l.item);
+          return '<div style="margin-bottom:10px;">' +
+            '<div style="font-size:.8rem;font-weight:600;">' + esc(l.item) + '</div>' +
+            '<div style="font-size:.7rem;color:var(--on-surface-variant);margin-bottom:4px;">' + fmtQty(l.qtyApproved || l.qty) + ' ' + esc(l.unit) + '</div>' +
+            '<select class="form-input" style="font-size:.78rem;" onchange="PO.setLineSupplier(' + l.row + ', this.value)">' +
+              '<option value="">— pilih supplier —</option>' +
+              cands.map(function (c) {
+                return '<option value="' + esc(c.supplier) + '"' + (S.sendChoices[l.row] === c.supplier ? ' selected' : '') + '>' +
+                  esc(c.supplier) + (c.wa ? ' · ' + esc(c.wa) : ' · tanpa no WA') + '</option>';
+              }).join("") +
+            '</select>' +
+          '</div>';
+        }).join("") +
+      '</div>';
+    }
+    var msg = buildMessage(p, g);
+    var wa = g.wa || "";
+    var link = waDigits(wa) ? "https://wa.me/" + waDigits(wa) + "?text=" + encodeURIComponent(msg) : "";
+    var names = supplierNames();
+    return '<div style="border:1px solid var(--outline-variant);border-radius:12px;padding:10px;">' +
+      '<div style="font-size:.74rem;font-weight:800;margin-bottom:6px;">' + (g.supplier ? esc(g.supplier) : "Supplier belum diset") + '</div>' +
+      (g.supplier ? '' :
+        '<select id="poSup_' + i + '" class="form-input" style="font-size:.78rem;margin-bottom:6px;" onchange="PO.setGroupSupplier(' + i + ', this.value)">' +
+          '<option value="">— pilih supplier —</option>' +
+          names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join("") +
+        '</select>') +
+      '<input id="poWa_' + i + '" class="form-input" style="font-size:.78rem;margin-bottom:6px;" placeholder="No WA supplier (62…)" value="' + esc(wa) + '" oninput="PO.setGroupWa(' + i + ', this.value)">' +
+      '<div style="font-size:.76rem;line-height:1.5;margin-bottom:8px;">' +
+        g.items.map(function (l) {
+          return '<div style="display:flex;justify-content:space-between;gap:8px;"><span>' + esc(l.item) + '</span><strong>' + fmtQty(l.qtyApproved || l.qty) + ' ' + esc(l.unit) + '</strong></div>';
+        }).join("") +
+      '</div>' +
+      '<pre style="white-space:pre-wrap;font-family:inherit;font-size:.72rem;background:var(--surface-variant,#eef2f6);border-radius:8px;padding:8px;margin:0 0 8px 0;">' + esc(msg) + '</pre>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+        '<a id="poWaLink_' + i + '" class="btn" href="' + (link || "#") + '" target="_blank" rel="noopener" style="text-decoration:none;background:#16a34a;color:#fff;' + (link ? '' : 'display:none;') + '">Buka WA</a>' +
+        '<span id="poWaHint_' + i + '" style="font-size:.7rem;color:#b91c1c;' + (link ? 'display:none;' : '') + '">Isi no WA dulu</span>' +
+        '<button type="button" class="btn" style="background:#2563eb;color:#fff;" onclick="PO.markSent(' + i + ')">Tandai Terkirim</button>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /** Admin memilih supplier untuk satu baris barang (yang punya >1 supplier). */
+  function setLineSupplier(row, val) {
+    S.sendChoices[row] = val;
+    renderSend();
+  }
+
   function setGroupSupplier(i, val) {
-    if (S.sendGroups[i]) S.sendGroups[i].supplier = val;
+    var g = S.sendGroups[i];
+    if (!g) return;
+    (g.rows || []).forEach(function (row) { S.sendChoices[row] = val; });
+    renderSend();
   }
 
   function setGroupWa(i, val) {
@@ -18671,6 +18743,145 @@ if (typeof document !== "undefined") {
     });
   }
 
+  /* ── kelola supplier (admin) ─────────────────────────────────────── */
+
+  /** Semua nama barang katalog (semua divisi), unik & urut A-Z. */
+  function allCatalogItems() {
+    if (!window.DataService) return [];
+    var all = DataService.getAllItems("ALL") || [];
+    var seen = {}, out = [];
+    all.forEach(function (it) {
+      var n = String(it.name || "").trim();
+      if (!n || seen[n.toLowerCase()]) return;
+      seen[n.toLowerCase()] = 1;
+      out.push(n);
+    });
+    out.sort(function (a, b) { return a.localeCompare(b); });
+    return out;
+  }
+
+  function openSuppliers() {
+    if (!isAdmin()) return;
+    S.supChecked = {};
+    dialog(
+      '<div class="po-head">' +
+        '<div class="dialog-handle"></div>' +
+        '<div class="dialog-title">Kelola Supplier</div>' +
+      '</div>' +
+      '<div class="po-body">' +
+        '<label style="font-size:.74rem;font-weight:700;">Nama supplier</label>' +
+        '<input id="supName" class="form-input" placeholder="cth: MUNADI" maxlength="80" autocomplete="off">' +
+        '<label style="font-size:.74rem;font-weight:700;margin-top:8px;">No WA</label>' +
+        '<input id="supWa" class="form-input" placeholder="08… atau 62…" inputmode="tel" autocomplete="off">' +
+        '<label style="font-size:.74rem;font-weight:700;margin-top:8px;">Barang yang dipasok</label>' +
+        '<input id="supSearch" class="form-input" placeholder="Cari barang…" oninput="PO.filterSupItems(this.value)" autocomplete="off">' +
+        '<div id="supItemList" style="max-height:220px;overflow:auto;border:1px solid var(--outline-variant);border-radius:8px;margin-top:6px;"></div>' +
+        '<button type="button" class="btn btn-primary" style="margin-top:10px;" onclick="PO.saveSupplier()">Simpan supplier</button>' +
+        '<div style="margin-top:18px;">' +
+          '<div style="font-size:.74rem;font-weight:700;margin-bottom:6px;">Supplier terdaftar</div>' +
+          '<div id="supExisting"></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="dialog-actions"><button class="btn btn-outline" onclick="PO.closeDialog()">Tutup</button></div>',
+      { fill: true }
+    );
+    renderSupItemList("");
+    renderSupExisting();
+  }
+
+  function renderSupItemList(q) {
+    var box = document.getElementById("supItemList");
+    if (!box) return;
+    var items = allCatalogItems();
+    var key = String(q || "").trim().toLowerCase();
+    if (key) items = items.filter(function (n) { return n.toLowerCase().indexOf(key) !== -1; });
+    if (!items.length) {
+      box.innerHTML = '<div style="padding:10px;font-size:.75rem;color:var(--on-surface-variant);">Barang tidak ditemukan.</div>';
+      return;
+    }
+    box.innerHTML = items.slice(0, 150).map(function (n) {
+      var checked = S.supChecked && S.supChecked[n.toLowerCase()] ? " checked" : "";
+      return '<label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--outline-variant);font-size:.78rem;cursor:pointer;">' +
+        '<input type="checkbox" value="' + esc(n) + '"' + checked + ' onchange="PO.toggleSupItem(this)">' +
+        '<span>' + esc(n) + '</span>' +
+      '</label>';
+    }).join("");
+  }
+
+  function toggleSupItem(el) {
+    if (!S.supChecked) S.supChecked = {};
+    var n = String(el.value || "").trim();
+    if (!n) return;
+    if (el.checked) S.supChecked[n.toLowerCase()] = n;
+    else delete S.supChecked[n.toLowerCase()];
+  }
+
+  function filterSupItems(q) { renderSupItemList(q); }
+
+  function saveSupplier() {
+    var nameEl = document.getElementById("supName");
+    var waEl = document.getElementById("supWa");
+    var supplier = String(nameEl ? nameEl.value : "").trim();
+    var wa = String(waEl ? waEl.value : "").trim();
+    var items = [];
+    if (S.supChecked) { for (var k in S.supChecked) items.push(S.supChecked[k]); }
+    if (!supplier) { toast("Nama supplier wajib diisi.", "warning"); return; }
+    if (!items.length) { toast("Centang minimal satu barang.", "warning"); return; }
+    api("posupplieradd", { supplier: supplier, wa: wa, items: items }).then(function (res) {
+      if (!res || !res.success) { toast((res && res.message) || "Gagal menyimpan supplier.", "error"); return; }
+      toast(res.message, "success");
+      S.supChecked = {};
+      var n = document.getElementById("supName"); if (n) n.value = "";
+      var w = document.getElementById("supWa"); if (w) w.value = "";
+      var s = document.getElementById("supSearch"); if (s) s.value = "";
+      invalidateCache();
+      S.loaded = false;
+      load().then(function () { renderSupItemList(""); renderSupExisting(); });
+    });
+  }
+
+  function renderSupExisting() {
+    var box = document.getElementById("supExisting");
+    if (!box) return;
+    var map = {}, order = [];
+    S.suppliers.forEach(function (s) {
+      var n = String(s.supplier || "").trim();
+      if (!n) return;
+      var k = n.toLowerCase();
+      if (!map[k]) { map[k] = { name: n, wa: String(s.wa || "").trim(), items: [] }; order.push(k); }
+      var item = String(s.item || "").trim();
+      if (item) map[k].items.push(item);
+    });
+    if (!order.length) {
+      box.innerHTML = '<div style="font-size:.76rem;color:var(--on-surface-variant);">Belum ada supplier.</div>';
+      return;
+    }
+    order.sort();
+    box.innerHTML = order.map(function (k) {
+      var s = map[k];
+      return '<div style="border:1px solid var(--outline-variant);border-radius:10px;padding:8px 10px;margin-bottom:6px;">' +
+        '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">' +
+          '<div style="font-size:.8rem;font-weight:700;">' + esc(s.name) + '</div>' +
+          '<button type="button" class="btn" style="background:#fee2e2;color:#b91c1c;padding:2px 8px;font-size:.7rem;" onclick="PO.delSupplier(\'' + esc(s.name) + '\')">Hapus</button>' +
+        '</div>' +
+        '<div style="font-size:.7rem;color:var(--on-surface-variant);">' + (s.wa ? esc(s.wa) : "tanpa no WA") + ' · ' + s.items.length + ' barang</div>' +
+        '<div style="font-size:.68rem;color:var(--on-surface-variant);margin-top:2px;">' + esc(s.items.slice(0, 12).join(", ")) + (s.items.length > 12 ? " …" : "") + '</div>' +
+      '</div>';
+    }).join("");
+  }
+
+  function delSupplier(name) {
+    if (!isAdmin()) return;
+    if (!window.confirm("Hapus supplier " + name + " beserta semua barangnya?")) return;
+    api("posupplierdel", { supplier: name }).then(function (res) {
+      if (!res || !res.success) { toast((res && res.message) || "Gagal menghapus.", "error"); return; }
+      toast(res.message, "success");
+      invalidateCache();
+      S.loaded = false;
+      load().then(function () { renderSupExisting(); });
+    });
+  }
+
   /* ── expose ─────────────────────────────────────────────────────── */
 
   window.PO = {
@@ -18691,6 +18902,7 @@ if (typeof document !== "undefined") {
     submitApprove: submitApprove,
     openSend: openSend,
     setGroupSupplier: setGroupSupplier,
+    setLineSupplier: setLineSupplier,
     setGroupWa: setGroupWa,
     markSent: markSent,
     openReceive: openReceive,
@@ -18698,6 +18910,11 @@ if (typeof document !== "undefined") {
     confirmReceive: confirmReceive,
     confirmCancel: confirmCancel,
     doCancel: doCancel,
+    openSuppliers: openSuppliers,
+    filterSupItems: filterSupItems,
+    toggleSupItem: toggleSupItem,
+    saveSupplier: saveSupplier,
+    delSupplier: delSupplier,
     openTemplate: openTemplate,
     submitTemplate: submitTemplate,
     closeDialog: closeDialog,
